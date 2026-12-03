@@ -2,6 +2,16 @@
 
 Every release of `@avi2dg/checks`, newest first, written by the release from its conventional commits.
 
+## 0.122.1
+
+Released 2026-12-03.
+
+### Fixes
+
+- **delivery:** run the pr-text workflow on pull_request instead of pull_request_target [#307](https://github.com/avi2d/checks/pull/307)
+- **mutation:** resume branch state and retry a lost inspector result [#306](https://github.com/avi2d/checks/pull/306)
+- **delivery:** use reserved example domain in origin error messages [#305](https://github.com/avi2d/checks/pull/305)
+
 ## 0.122.0
 
 Released 2026-11-28.
