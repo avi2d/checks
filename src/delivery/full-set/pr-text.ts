@@ -10,8 +10,7 @@ const SKIPPED = "steps.pack.outputs.configured == 'false'";
 export const PR_TEXT: Workflow = {
   name: "pr-text",
   on: [
-    "# pull_request withholds secrets from forks, so this job must never check out pull request code.",
-    "pull_request_target:",
+    "pull_request:",
     "  types: [opened, edited, synchronize, reopened]",
     "issue_comment:",
     "  types: [created, edited, deleted]",
@@ -39,7 +38,7 @@ export const PR_TEXT: Workflow = {
           ["IF_MISSING", "skip"],
         ]),
         { id: "scan", if: "steps.pack.outputs.configured == 'true'", run: 'bunx checks-pr-text "$NUMBER"' },
-        ciCommand("commit-status", { note: "A comment's run reports on no pull request, so this posts a commit status.", if: expression("!cancelled()"), name: "report the result on the head commit" }, [
+        ciCommand("commit-status", { note: "A fork pull request has a read-only token, so it cannot post a status.", if: expression("!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"), name: "report the result on the head commit" }, [
           ["CONTEXT", "pr-text"],
           ["PULL_REQUEST", NUMBER],
           ["JOB_STATUS", expression(SKIPPED + " && 'success' || steps.scan.outcome")],

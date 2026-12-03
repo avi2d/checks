@@ -141,13 +141,13 @@ const runStep = async (repo: FixtureRepo, runner: Runner, run: string, env: Read
   ).exitCode;
 
 // Runs every run step in order as a runner does, so checkout and setup are the only steps it leaves to the runner.
-async function runJob(repo: FixtureRepo, job: Job, pack: string, runner: Runner): Promise<readonly Outcome[]> {
+async function runJob(repo: FixtureRepo, job: Job, pack: string, runner: Runner, headRepository = REPOSITORY): Promise<readonly Outcome[]> {
   const steps: Record<string, Plain> = {};
   const outcomes: Outcome[] = [];
   let failed = false;
   for (const [index, step] of job.steps.entries()) {
     const id = step.id ?? `step-${index}`;
-    const contexts = { github: pullRequestEvent("pull_request_target"), secrets: { CHECKS_SECRETS_PACK: pack }, steps };
+    const contexts = { github: pullRequestEvent("pull_request", headRepository), secrets: { CHECKS_SECRETS_PACK: pack }, steps };
     if (step.run === undefined || !runs(step.if, contexts, failed)) {
       outcomes.push({ id, outcome: step.run === undefined ? "success" : "skipped" });
       steps[id] = { outputs: {}, outcome: step.run === undefined ? "success" : "skipped" };
@@ -196,7 +196,7 @@ test("a public repository's written pr-text.yml leaves no step that runs pull re
   const { repo, job } = await writtenScan();
   expect(Bun.YAML.parse(await readFile(scanFile(repo), "utf8"))).toMatchObject({
     on: {
-      pull_request_target: { types: ["opened", "edited", "synchronize", "reopened"] },
+      pull_request: { types: ["opened", "edited", "synchronize", "reopened"] },
       issue_comment: { types: ["created", "edited", "deleted"] },
       pull_request_review: { types: ["submitted", "edited"] },
       pull_request_review_comment: { types: ["created", "edited", "deleted"] },
@@ -207,7 +207,7 @@ test("a public repository's written pr-text.yml leaves no step that runs pull re
     ["./.github/actions/setup", undefined],
   ]);
   expect(job.steps.map((step) => step.run).filter((run) => run !== undefined)).toEqual(["bunx checks-ci secrets-pack", 'bunx checks-pr-text "$NUMBER"', "bunx checks-ci commit-status"]);
-  expect(runs(job.if, { github: pullRequestEvent("pull_request_target", "fork/acme") }, false)).toBe(true);
+  expect(runs(job.if, { github: pullRequestEvent("pull_request", "fork/acme") }, false)).toBe(true);
   expect(runs(job.if, { github: pullRequestEvent("pull_request_review", REPOSITORY) }, false)).toBe(true);
   expect(runs(job.if, { github: pullRequestEvent("pull_request_review", "fork/acme") }, false)).toBe(false);
   expect(runs(job.if, { github: { event_name: "issue_comment", event: { issue: { number: NUMBER, pull_request: { url: "https://api.github.com/repos/acme/acme/pulls/7" } } } } }, false)).toBe(true);
@@ -246,6 +246,20 @@ test(
     expect((await runJob(repo, job, "", runner)).find(({ id }) => id === "scan")).toEqual({ id: "scan", outcome: "skipped" });
     expect(scanReads(runner)).toEqual([]);
     expect(statusCalls(runner)).toEqual([statusCall("success", SKIPPED_SCAN)]);
+  },
+  SCAN_MS,
+);
+
+test(
+  "a fork pull request without a secret skips the scan and status instead of failing with a read-only token",
+  async () => {
+    const { repo, job } = await writtenScan();
+    const runner = await stubbedGh("fix: tidy", "body\n");
+    const outcomes = await runJob(repo, job, "", runner, "fork/acme");
+    expect(outcomes.find(({ id }) => id === "scan")).toEqual({ id: "scan", outcome: "skipped" });
+    expect(outcomes.at(-1)).toEqual({ id: "step-4", outcome: "skipped" });
+    expect(scanReads(runner)).toEqual([]);
+    expect(statusCalls(runner)).toEqual([]);
   },
   SCAN_MS,
 );

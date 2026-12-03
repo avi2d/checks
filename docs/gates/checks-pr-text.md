@@ -9,8 +9,8 @@ audience: consumers
 ## What it checks
 
 It scans the title, the body, each conversation comment, each review and each review comment, with the rules [checks-secrets](checks-secrets.md) runs on a commit.
-On a fork's pull request a review or a review comment starts no scan, because GitHub gives those runs no secret.
-That text is scanned only when another trigger runs next.
+On a fork's pull request, GitHub gives no secret to the pull request or review events.
+A pull request event skips the scan, and a review or review comment skips the job.
 It adds the private pack when `CHECKS_SECRETS_PACK` names one, as [The private pack](checks-secrets.md#the-private-pack) describes, and its last line says whether the pack ran.
 With `CHECKS_SECRETS_PACK` set but the pack unable to serve, it exits 2 and scans nothing.
 It reads the text as it stands now, so a text edited clean passes on the next run.
@@ -59,7 +59,7 @@ The file starts on these events:
 
 ```yaml
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
   issue_comment:
     types: [created, edited, deleted]
@@ -72,21 +72,20 @@ on:
 The job writes the pack from a secret, as [The private pack](checks-secrets.md#the-private-pack) shows, then runs `bunx checks-pr-text` with the pull request's number.
 An issue comment on an issue that is no pull request skips the job.
 It skips the scan when the secret is unset, as [When no pack is configured](#when-no-pack-is-configured) says.
-`pull_request_target` runs the default branch's workflow with the repository's secrets, even for a fork's pull request.
-The job reads the text through the API and checks out none of the pull request's code, so a fork runs nothing there.
-A comment's run reports on no pull request, so the job posts its result as a `pr-text` status on the head commit.
-Issue comments also run the default branch's copy of the file.
-Both `pull_request_target` and `issue_comment` run the old copy until a workflow change merges.
-The `pull_request_review` and `pull_request_review_comment` events run the pull request's copy from its merge ref.
+The job reads the text through the API and checks out the default branch, not the pull request's code.
+The job posts its result as a `pr-text` status on the head commit, except on a fork's `pull_request` event, whose token cannot write statuses.
+The `issue_comment` event runs the default branch's copy of the file.
+The `pull_request`, `pull_request_review` and `pull_request_review_comment` events run the pull request's copy from its merge ref.
 Those review events get secrets only for a same-repository pull request, so the job skips fork reviews.
 The kit's suite checks the file `checks-workflows` writes before a consumer merges it.
 
 ## When no pack is configured
 
 The workflow skips the scan when `CHECKS_SECRETS_PACK` is unset or empty, instead of failing.
-It writes a notice and a job summary line that say so, and posts a `pr-text` status of success whose description reads `scan skipped: no private pack is configured (CHECKS_SECRETS_PACK is unset)`.
+It writes a notice and a job summary line that say so.
+When the token can write statuses, it posts a `pr-text` success status with the description `scan skipped: no private pack is configured (CHECKS_SECRETS_PACK is unset)`.
 A skip is a coverage gap, not a pass: no private term was checked on that pull request.
-Only the repository secret decides a skip, so no input from a pull request's author can cause one.
+GitHub withholds the repository secret from a fork's pull request event, so that event skips the scan.
 To scan with the pack, set the repository secret `CHECKS_SECRETS_PACK` to the pack's JSON, as [The private pack](checks-secrets.md#the-private-pack) describes.
 The next eligible run then scans the text with it.
 On a fork's pull request a review or a review comment still starts no run, so that text waits for another trigger.

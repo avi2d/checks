@@ -85,9 +85,10 @@ A job in those files that calls another repository's workflow is still refused.
 Replace it with its own steps by hand.
 
 A public repository takes `pr-text.yml` in both kinds, and the kit takes the same file.
-It runs on `pull_request_target`, `issue_comment`, `pull_request_review`, and `pull_request_review_comment`, so no `ci.yml` job replaces it.
-GitHub runs `pull_request_target` and `issue_comment` from the default branch's copy of the file, so workflow changes take effect after merge.
-The `pull_request_review` and `pull_request_review_comment` events run the pull request's copy from its merge ref.
+It runs on `pull_request`, `issue_comment`, `pull_request_review`, and `pull_request_review_comment`, so no `ci.yml` job replaces it.
+GitHub runs `issue_comment` from the default branch's copy of the file.
+The `pull_request`, `pull_request_review` and `pull_request_review_comment` events run the pull request's copy from its merge ref.
+A fork's `pull_request` event skips the scan because it receives no secret.
 Those review events get secrets only for a same-repository pull request, so the job skips fork reviews.
 The kit's suite checks the file it writes before a consumer merges it.
 A private repository's pull request text reaches no public reader, so its set takes no `pr-text.yml`.
