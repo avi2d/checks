@@ -89,7 +89,7 @@ It runs on `pull_request`, `issue_comment`, `pull_request_review`, and `pull_req
 GitHub runs `issue_comment` from the default branch's copy of the file.
 The `pull_request`, `pull_request_review` and `pull_request_review_comment` events run the pull request's copy from its merge ref.
 A fork's `pull_request` event skips the scan and status, and its review events skip the job.
-Dependabot pull request and review events skip the scan without a Dependabot pack secret, and skip the status step.
+Dependabot pull request and review events skip the scan without a Dependabot pack secret and post a skipped status.
 GitHub starts no `pull_request` run while the pull request has a merge conflict.
 An `issue_comment` run can scan the current text with the repository secret, including text on fork and conflicting pull requests.
 [checks-pr-text](checks-pr-text.md#when-it-runs) describes these coverage gaps.

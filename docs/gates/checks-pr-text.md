@@ -75,7 +75,7 @@ An issue comment on an issue that is no pull request skips the job.
 It skips the scan when the secret is unavailable, as [When the pack is unavailable](#when-the-pack-is-unavailable) says.
 The job reads the text through the API and checks out the default branch, not the pull request's code.
 The job posts its result as a `pr-text` status on the head commit when the event has a writable token.
-Fork pull request events and Dependabot pull request and review events skip that step.
+Fork pull request events skip that step because their token cannot write statuses.
 The `issue_comment` event runs the default branch's copy of the file.
 The `pull_request`, `pull_request_review` and `pull_request_review_comment` events run the pull request's copy from its merge ref.
 The job skips fork reviews because those events receive no secret.

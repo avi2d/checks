@@ -267,21 +267,21 @@ test(
 );
 
 test.each(["pull_request", "pull_request_review", "pull_request_review_comment"])(
-  "a Dependabot %s without a secret skips the scan and status instead of writing with a read-only token",
+  "a Dependabot %s without a secret posts a skipped status instead of leaving no status",
   async (eventName) => {
     const { repo, job } = await writtenScan();
     const runner = await stubbedGh("fix: tidy", "body\n");
     const outcomes = await runJob(repo, job, "", runner, pullRequestEvent(eventName, REPOSITORY, "dependabot[bot]"));
     expect(outcomes.find(({ id }) => id === "scan")).toEqual({ id: "scan", outcome: "skipped" });
-    expect(outcomes.at(-1)).toEqual({ id: "step-4", outcome: "skipped" });
+    expect(outcomes.at(-1)).toEqual({ id: "step-4", outcome: "success" });
     expect(scanReads(runner)).toEqual([]);
-    expect(statusCalls(runner)).toEqual([]);
+    expect(statusCalls(runner)).toEqual([statusCall("success", SKIPPED_SCAN)]);
   },
   SCAN_MS,
 );
 
 test(
-  "an issue comment still scans and posts a status instead of inheriting the fork or Dependabot event restriction",
+  "an issue comment still scans and posts a status instead of inheriting the fork event restriction",
   async () => {
     const { repo, job } = await writtenScan();
     const runner = await stubbedGh("fix: tidy", "body\n");

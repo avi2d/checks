@@ -37,7 +37,7 @@ export const PR_TEXT: Workflow = {
           ["IF_MISSING", "skip"],
         ]),
         { id: "scan", if: "steps.pack.outputs.configured == 'true'", run: 'bunx checks-pr-text "$NUMBER"' },
-        ciCommand("commit-status", { if: expression("!cancelled() && (github.event_name == 'issue_comment' || (github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository))"), name: "report the result on the head commit" }, [
+        ciCommand("commit-status", { if: expression("!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"), name: "report the result on the head commit" }, [
           ["CONTEXT", "pr-text"],
           ["PULL_REQUEST", NUMBER],
           ["JOB_STATUS", expression(SKIPPED + " && 'success' || steps.scan.outcome")],

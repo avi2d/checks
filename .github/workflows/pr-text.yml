@@ -44,7 +44,7 @@ jobs:
       - if: steps.pack.outputs.configured == 'true'
         id: scan
         run: bunx checks-pr-text "$NUMBER"
-      - if: ${{ !cancelled() && (github.event_name == 'issue_comment' || (github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+      - if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         name: report the result on the head commit
         env:
           CONTEXT: pr-text
