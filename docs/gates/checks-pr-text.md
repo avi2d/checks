@@ -9,8 +9,9 @@ audience: consumers
 ## What it checks
 
 It scans the title, the body, each conversation comment, each review and each review comment, with the rules [checks-secrets](checks-secrets.md) runs on a commit.
-On a fork's pull request a review or a review comment starts no scan, because GitHub gives those runs no secret.
-That text is scanned only when another trigger runs next.
+GitHub withholds Actions secrets from fork and Dependabot pull request and review events.
+A fork's pull request event skips the scan, and its review events skip the job.
+Dependabot pull request and review events skip the scan unless a Dependabot secret supplies the pack.
 It adds the private pack when `CHECKS_SECRETS_PACK` names one, as [The private pack](checks-secrets.md#the-private-pack) describes, and its last line says whether the pack ran.
 With `CHECKS_SECRETS_PACK` set but the pack unable to serve, it exits 2 and scans nothing.
 It reads the text as it stands now, so a text edited clean passes on the next run.
@@ -53,13 +54,13 @@ pr-text: the kit's rules and the private pack CHECKS_SECRETS_PACK names ran
 
 ## When it runs
 
-A public repository runs it from `.github/workflows/pr-text.yml` on every change to a pull request's text.
+A public repository runs it from `.github/workflows/pr-text.yml` on eligible pull request and comment events.
 [checks-workflows](checks-workflows.md) writes that file with `--write` and fails when it is missing or differs, and [checks-setup](checks-setup.md) writes it in a new repository.
 The file starts on these events:
 
 ```yaml
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
   issue_comment:
     types: [created, edited, deleted]
@@ -71,25 +72,33 @@ on:
 
 The job writes the pack from a secret, as [The private pack](checks-secrets.md#the-private-pack) shows, then runs `bunx checks-pr-text` with the pull request's number.
 An issue comment on an issue that is no pull request skips the job.
-It skips the scan when the secret is unset, as [When no pack is configured](#when-no-pack-is-configured) says.
-`pull_request_target` runs the default branch's workflow with the repository's secrets, even for a fork's pull request.
-The job reads the text through the API and checks out none of the pull request's code, so a fork runs nothing there.
-A comment's run reports on no pull request, so the job posts its result as a `pr-text` status on the head commit.
-Issue comments also run the default branch's copy of the file.
-Both `pull_request_target` and `issue_comment` run the old copy until a workflow change merges.
-The `pull_request_review` and `pull_request_review_comment` events run the pull request's copy from its merge ref.
-Those review events get secrets only for a same-repository pull request, so the job skips fork reviews.
+It skips the scan when the secret is unavailable, as [When the pack is unavailable](#when-the-pack-is-unavailable) says.
+The job reads the text through the API and checks out the default branch, not the pull request's code.
+The job posts its result as a `pr-text` status on the head commit when the event has a writable token.
+Fork pull request events skip that step because their token cannot write statuses.
+The `issue_comment` event runs the default branch's copy of the file.
+The `pull_request`, `pull_request_review` and `pull_request_review_comment` events run the pull request's copy from its merge ref.
+The job skips fork reviews because those events receive no secret.
+GitHub starts no `pull_request` run while the pull request has a merge conflict.
+Title and body edits during that conflict start no scan.
+An `issue_comment` event can scan the current text of a conflicting or fork pull request with the repository secret.
+Without that comment event, fork text stays unscanned.
 The kit's suite checks the file `checks-workflows` writes before a consumer merges it.
 
-## When no pack is configured
+## When the pack is unavailable
 
-The workflow skips the scan when `CHECKS_SECRETS_PACK` is unset or empty, instead of failing.
-It writes a notice and a job summary line that say so, and posts a `pr-text` status of success whose description reads `scan skipped: no private pack is configured (CHECKS_SECRETS_PACK is unset)`.
-A skip is a coverage gap, not a pass: no private term was checked on that pull request.
-Only the repository secret decides a skip, so no input from a pull request's author can cause one.
-To scan with the pack, set the repository secret `CHECKS_SECRETS_PACK` to the pack's JSON, as [The private pack](checks-secrets.md#the-private-pack) describes.
-The next eligible run then scans the text with it.
-On a fork's pull request a review or a review comment still starts no run, so that text waits for another trigger.
+The workflow skips the scan when its `CHECKS_SECRETS_PACK` secret input is empty, instead of failing.
+An empty input means the secret is unset, empty, or withheld from the event.
+The notice and job summary say `CHECKS_SECRETS_PACK is unavailable, so the steps that read it skip`.
+When the status step runs, it posts a `pr-text` success status with the description `scan skipped: CHECKS_SECRETS_PACK is unavailable`.
+A skip is a coverage gap, not a pass.
+No text was scanned in that run.
+GitHub withholds Actions secrets from fork and Dependabot pull request and review events, even when the repository secret is set.
+Dependabot runs read Dependabot secrets instead of Actions secrets.
+Without a Dependabot secret named `CHECKS_SECRETS_PACK`, those runs skip the scan.
+The workflow requires no Dependabot secret.
+The repository secret `CHECKS_SECRETS_PACK` supplies the pack's JSON for eligible runs, as [The private pack](checks-secrets.md#the-private-pack) describes.
+Fork pull request text is scanned only when an `issue_comment` event starts a run with the pack.
 
 ## Related topics
 
