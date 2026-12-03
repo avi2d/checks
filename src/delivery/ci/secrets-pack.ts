@@ -19,7 +19,7 @@ const writePack = Effect.fn("writePack")(function* ({ pack, runnerTemp, githubEn
   yield* fs.writeFileString(githubEnv, `${PACK_VARIABLE}=${file}\n`, { flag: "a" });
 });
 
-const SKIP_NOTICE = "no private pack is configured, so the steps that read CHECKS_SECRETS_PACK skip";
+const SKIP_NOTICE = "CHECKS_SECRETS_PACK is unavailable, so the steps that read it skip";
 
 export type Skip = { readonly stepSummary: string };
 

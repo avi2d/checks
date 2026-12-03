@@ -40,7 +40,7 @@ A site takes these files under `.github/workflows/`:
 | `release.yml` | `workflow_dispatch` | the release pull request |
 | `production.yml` | `workflow_dispatch` | the production deploy |
 | `mutation.yml` | `workflow_dispatch` and `workflow_call` | the full mutation refresh |
-| `pr-text.yml` | in a public repository, every change to a pull request's text | the scan [checks-pr-text](checks-pr-text.md) runs, posted as the `pr-text` status |
+| `pr-text.yml` | in a public repository, eligible pull request and comment events | the scan and status [checks-pr-text](checks-pr-text.md#when-it-runs) describes |
 | `whole-tree-run.yml` | `workflow_dispatch` | the whole-tree run and issue filing |
 
 A code repository takes these files:
@@ -52,7 +52,7 @@ A code repository takes these files:
 | `main.yml` | a push to `main` | `bunx checks-release-tag`, which tags and publishes a release commit |
 | `release.yml` | `workflow_dispatch` | the release pull request |
 | `mutation.yml` | `workflow_dispatch` and `workflow_call` | the full mutation refresh |
-| `pr-text.yml` | in a public repository, every change to a pull request's text | the scan [checks-pr-text](checks-pr-text.md) runs, posted as the `pr-text` status |
+| `pr-text.yml` | in a public repository, eligible pull request and comment events | the scan and status [checks-pr-text](checks-pr-text.md#when-it-runs) describes |
 | `whole-tree-run.yml` | `workflow_dispatch` | the whole-tree run and issue filing |
 
 The kit requires neither `mutation.yml` nor `whole-tree-run.yml`.
@@ -88,8 +88,11 @@ A public repository takes `pr-text.yml` in both kinds, and the kit takes the sam
 It runs on `pull_request`, `issue_comment`, `pull_request_review`, and `pull_request_review_comment`, so no `ci.yml` job replaces it.
 GitHub runs `issue_comment` from the default branch's copy of the file.
 The `pull_request`, `pull_request_review` and `pull_request_review_comment` events run the pull request's copy from its merge ref.
-A fork's `pull_request` event skips the scan because it receives no secret.
-Those review events get secrets only for a same-repository pull request, so the job skips fork reviews.
+A fork's `pull_request` event skips the scan and status, and its review events skip the job.
+Dependabot pull request and review events skip the scan without a Dependabot pack secret, and skip the status step.
+GitHub starts no `pull_request` run while the pull request has a merge conflict.
+An `issue_comment` run can scan the current text with the repository secret, including text on fork and conflicting pull requests.
+[checks-pr-text](checks-pr-text.md#when-it-runs) describes these coverage gaps.
 The kit's suite checks the file it writes before a consumer merges it.
 A private repository's pull request text reaches no public reader, so its set takes no `pr-text.yml`.
 There `checks-workflows` never compares one it holds, `--write` neither writes nor deletes it, and it is no extra.

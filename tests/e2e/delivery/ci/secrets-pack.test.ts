@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { CI_MAIN, useScratch } from "../../lib/ci-command.ts";
-const NOTICE = "no private pack is configured, so the steps that read CHECKS_SECRETS_PACK skip";
+const NOTICE = "CHECKS_SECRETS_PACK is unavailable, so the steps that read it skip";
 const scratch = useScratch("secrets-pack");
 
 function writePack(pack: string, ifMissing: string) {

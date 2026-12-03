@@ -17,7 +17,7 @@ const NUMBER = "7";
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
 const REPOSITORY = "acme/acme";
 const PRIVATE = { "checks.config.ts": 'export default { workflows: { repositoryVisibility: "private" } };\n' };
-const SKIPPED_SCAN = "scan skipped: no private pack is configured (CHECKS_SECRETS_PACK is unset)";
+const SKIPPED_SCAN = "scan skipped: CHECKS_SECRETS_PACK is unavailable";
 
 const manifest = JSON.stringify({ name: "acme", scripts: { lint: "oxlint", build: "tsc", typecheck: "tsc --noEmit", test: "bun test" } });
 
@@ -90,8 +90,9 @@ const keyValues = async (file: string): Promise<Readonly<Record<string, string>>
       .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
   );
 
-const pullRequestEvent = (eventName: string, headRepository = REPOSITORY): Plain => ({
+const pullRequestEvent = (eventName: string, headRepository = REPOSITORY, actor = "wren"): Plain => ({
   event_name: eventName,
+  actor,
   repository: REPOSITORY,
   token: "gh-token-value",
   event: { pull_request: { number: NUMBER, head: { repo: { full_name: headRepository } } }, repository: { default_branch: "main" } },
@@ -141,13 +142,13 @@ const runStep = async (repo: FixtureRepo, runner: Runner, run: string, env: Read
   ).exitCode;
 
 // Runs every run step in order as a runner does, so checkout and setup are the only steps it leaves to the runner.
-async function runJob(repo: FixtureRepo, job: Job, pack: string, runner: Runner, headRepository = REPOSITORY): Promise<readonly Outcome[]> {
+async function runJob(repo: FixtureRepo, job: Job, pack: string, runner: Runner, github: Plain = pullRequestEvent("pull_request")): Promise<readonly Outcome[]> {
   const steps: Record<string, Plain> = {};
   const outcomes: Outcome[] = [];
   let failed = false;
   for (const [index, step] of job.steps.entries()) {
     const id = step.id ?? `step-${index}`;
-    const contexts = { github: pullRequestEvent("pull_request", headRepository), secrets: { CHECKS_SECRETS_PACK: pack }, steps };
+    const contexts = { github, secrets: { CHECKS_SECRETS_PACK: pack }, steps };
     if (step.run === undefined || !runs(step.if, contexts, failed)) {
       outcomes.push({ id, outcome: step.run === undefined ? "success" : "skipped" });
       steps[id] = { outputs: {}, outcome: step.run === undefined ? "success" : "skipped" };
@@ -239,13 +240,14 @@ test(
 );
 
 test(
-  "the written pr-text.yml run without a pack skips the scan and posts a passed status that says so, instead of failing every pull request",
+  "an unavailable pack skips the scan without claiming the repository secret is unset",
   async () => {
     const { repo, job } = await writtenScan();
     const runner = await stubbedGh("fix: tidy", "body\n");
     expect((await runJob(repo, job, "", runner)).find(({ id }) => id === "scan")).toEqual({ id: "scan", outcome: "skipped" });
     expect(scanReads(runner)).toEqual([]);
     expect(statusCalls(runner)).toEqual([statusCall("success", SKIPPED_SCAN)]);
+    expect(await readFile(join(runner.dir, "summary"), "utf8")).toBe("CHECKS_SECRETS_PACK is unavailable, so the steps that read it skip\n");
   },
   SCAN_MS,
 );
@@ -255,11 +257,45 @@ test(
   async () => {
     const { repo, job } = await writtenScan();
     const runner = await stubbedGh("fix: tidy", "body\n");
-    const outcomes = await runJob(repo, job, "", runner, "fork/acme");
+    const outcomes = await runJob(repo, job, "", runner, pullRequestEvent("pull_request", "fork/acme"));
     expect(outcomes.find(({ id }) => id === "scan")).toEqual({ id: "scan", outcome: "skipped" });
     expect(outcomes.at(-1)).toEqual({ id: "step-4", outcome: "skipped" });
     expect(scanReads(runner)).toEqual([]);
     expect(statusCalls(runner)).toEqual([]);
+  },
+  SCAN_MS,
+);
+
+test.each(["pull_request", "pull_request_review", "pull_request_review_comment"])(
+  "a Dependabot %s without a secret skips the scan and status instead of writing with a read-only token",
+  async (eventName) => {
+    const { repo, job } = await writtenScan();
+    const runner = await stubbedGh("fix: tidy", "body\n");
+    const outcomes = await runJob(repo, job, "", runner, pullRequestEvent(eventName, REPOSITORY, "dependabot[bot]"));
+    expect(outcomes.find(({ id }) => id === "scan")).toEqual({ id: "scan", outcome: "skipped" });
+    expect(outcomes.at(-1)).toEqual({ id: "step-4", outcome: "skipped" });
+    expect(scanReads(runner)).toEqual([]);
+    expect(statusCalls(runner)).toEqual([]);
+  },
+  SCAN_MS,
+);
+
+test(
+  "an issue comment still scans and posts a status instead of inheriting the fork or Dependabot event restriction",
+  async () => {
+    const { repo, job } = await writtenScan();
+    const runner = await stubbedGh("fix: tidy", "body\n");
+    const github = {
+      event_name: "issue_comment",
+      actor: "dependabot[bot]",
+      repository: REPOSITORY,
+      token: "gh-token-value",
+      event: { issue: { number: NUMBER, pull_request: { url: "https://api.github.com/repos/acme/acme/pulls/7" } }, repository: { default_branch: "main" } },
+    };
+    expect(runs(job.if, { github }, false)).toBe(true);
+    const outcomes = await runJob(repo, job, JSON.stringify({ names: [] }), runner, github);
+    expect(outcomes.find(({ id }) => id === "scan")).toEqual({ id: "scan", outcome: "success" });
+    expect(statusCalls(runner)).toEqual([statusCall("success", "the scan passed")]);
   },
   SCAN_MS,
 );
