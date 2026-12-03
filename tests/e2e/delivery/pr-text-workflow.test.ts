@@ -293,7 +293,7 @@ test(
       event: { issue: { number: NUMBER, pull_request: { url: "https://api.github.com/repos/acme/acme/pulls/7" } }, repository: { default_branch: "main" } },
     };
     expect(runs(job.if, { github }, false)).toBe(true);
-    const outcomes = await runJob(repo, job, JSON.stringify({ names: [] }), runner, github);
+    const outcomes = await runJob(repo, job, JSON.stringify({ names: [`${fake("Fakefirst")} ${fake("Fakelast")}`] }), runner, github);
     expect(outcomes.find(({ id }) => id === "scan")).toEqual({ id: "scan", outcome: "success" });
     expect(statusCalls(runner)).toEqual([statusCall("success", "the scan passed")]);
   },
