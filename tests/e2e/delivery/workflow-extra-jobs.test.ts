@@ -118,3 +118,79 @@ test("two extra test jobs with one name are refused instead of the second overwr
   expect(result.exitCode).toBe(2);
   expect(result.text).toContain("names a job twice");
 });
+
+const PUBLISH = {
+  name: "publish",
+  needs: ["sandbox"],
+  testEnv: { PUBLISH_TOKEN: "${{ secrets.PUBLISH_TOKEN }}" },
+  setup: ["npm install --global acme-publish@1.2.3"],
+  run: "bunx acme-publish --pr",
+};
+
+const CiJobs = Schema.Struct({
+  jobs: Schema.Record(Schema.String, Schema.Struct({
+    needs: Schema.optionalKey(Schema.Unknown),
+    env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+    steps: Schema.Array(Schema.Struct({
+      id: Schema.optionalKey(Schema.String),
+      run: Schema.optionalKey(Schema.String),
+      env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+    })),
+  })),
+});
+
+const jobsOf = async (dir: string) => Schema.decodeUnknownSync(CiJobs)(await ciOf(dir)).jobs;
+
+test("an extra test job that needs another generated job waits for changes and that job instead of running beside it", async () => {
+  const repo = await repoWith(configWith([SANDBOX, PUBLISH]));
+  const env = withoutPullRequestEvent();
+  expect((await ran($`bun ${WORKFLOWS} --write`.cwd(repo.dir).env(env))).exitCode).toBe(0);
+  const jobs = await jobsOf(repo.dir);
+  expect(jobs["sandbox"]?.needs).toBe("changes");
+  expect(jobs["sandbox"]?.steps.find((step) => step.id === "test")?.env).toBeUndefined();
+  expect(jobs["publish"]?.needs).toEqual(["changes", "sandbox"]);
+  expect(await ran($`bun ${WORKFLOWS}`.cwd(repo.dir).env(env))).toMatchObject({ exitCode: 0 });
+});
+
+test("a testEnv secret lands only on the test step instead of leaking to the job or the setup steps", async () => {
+  const repo = await repoWith(configWith([SANDBOX, PUBLISH]));
+  const env = withoutPullRequestEvent();
+  expect((await ran($`bun ${WORKFLOWS} --write`.cwd(repo.dir).env(env))).exitCode).toBe(0);
+  const jobs = await jobsOf(repo.dir);
+  expect(jobs["publish"]?.env ?? {}).not.toHaveProperty("PUBLISH_TOKEN");
+  expect(jobs["publish"]?.steps.find((step) => step.run === "npm install --global acme-publish@1.2.3")?.env).toBeUndefined();
+  expect(jobs["publish"]?.steps.find((step) => step.id === "test")?.env).toEqual({ PUBLISH_TOKEN: "${{ secrets.PUBLISH_TOKEN }}" });
+});
+
+test.each([["unknown"], ["missing"]])("an extra test job that needs %s is refused instead of waiting for a job the set never writes", async (name) => {
+  const repo = await repoWith(configWith([{ ...PUBLISH, needs: [name] }]));
+  for (const args of [[], ["--write"]]) {
+    const result = await ran($`bun ${WORKFLOWS} ${args}`.cwd(repo.dir).env(withoutPullRequestEvent()));
+    expect(result.exitCode).toBe(args.length === 0 ? 1 : 2);
+    expect(result.text).toContain(`extraTestJobs job publish needs ${name}, which names no generated job`);
+  }
+});
+
+test("an extra test job that needs itself is refused instead of writing a job that waits on itself", async () => {
+  const repo = await repoWith(configWith([{ ...PUBLISH, needs: ["publish"] }]));
+  const result = await ran($`bun ${WORKFLOWS}`.cwd(repo.dir).env(withoutPullRequestEvent()));
+  expect(result.exitCode).toBe(1);
+  expect(result.text).toContain("extraTestJobs job publish needs itself");
+});
+
+test("two extra test jobs that need each other are refused instead of writing a cycle", async () => {
+  const repo = await repoWith(configWith([
+    { ...SANDBOX, needs: ["publish"] },
+    PUBLISH,
+  ]));
+  const result = await ran($`bun ${WORKFLOWS}`.cwd(repo.dir).env(withoutPullRequestEvent()));
+  expect(result.exitCode).toBe(1);
+  expect(result.text).toContain("which waits on itself");
+});
+
+test("an extra test job that lists one need twice is refused instead of writing it twice", async () => {
+  const repo = await repoWith(configWith([{ ...PUBLISH, needs: ["sandbox", "sandbox"] }]));
+  const result = await ran($`bun ${WORKFLOWS}`.cwd(repo.dir).env(withoutPullRequestEvent()));
+  expect(result.exitCode).toBe(1);
+  expect(result.text).toContain("extraTestJobs job publish needs sandbox twice");
+});
