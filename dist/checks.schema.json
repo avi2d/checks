@@ -87,7 +87,12 @@
                   "type": "string",
                   "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
                 },
-                "description": "The other generated jobs the job waits for besides changes, which ci.yml lists in needs after changes."
+                "description": "The generated jobs the job waits for besides changes, excluding site and test jobs that read its build."
+              },
+              "runAfterFailure": {
+                "type": "boolean",
+                "description": "Whether the job runs after failed or skipped dependencies unless cancelled, while keeping its release and docs-only filters.",
+                "default": false
               },
               "testEnv": {
                 "type": "object",

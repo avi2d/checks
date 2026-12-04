@@ -158,9 +158,9 @@ function testTierShardsFault(ci: CiJobs, testTierShards: TestTierShards | undefi
   return tier === undefined ? undefined : `${SETTINGS_FILE} sets ${settingLocation(locations, "testTierShards")}.${tier}, but ci.yml has no default ${tier} test job running bunx checks-test --pr --tier=${tier}, so use that command or remove the key`;
 }
 
-const needsFaultOf = (extraTestJobs: readonly ExtraTestJob[] | undefined, ci: CiJobs, site: boolean, buildDocs: boolean, locations: SettingLocations): string | undefined => {
-  const generated = ["changes", "static", ...(site ? ["site"] : []), ...(buildDocs ? ["docs"] : []), ...ci.tests.map(({ name }) => name), ...(extraTestJobs ?? []).map(({ name }) => name)];
-  return (extraTestJobs ?? []).map((job) => extraTestNeedsFault(job, extraTestJobs ?? [], generated, settingLocation(locations, "extraTestJobs"))).find((fault) => fault !== undefined);
+const needsFaultOf = (extraTestJobs: readonly ExtraTestJob[] | undefined, ci: CiJobs, buildDocs: boolean, locations: SettingLocations): string | undefined => {
+  const supported = ["changes", "static", ...(buildDocs ? ["docs"] : []), ...ci.tests.filter(({ readsBuild }) => !readsBuild).map(({ name }) => name), ...(extraTestJobs ?? []).map(({ name }) => name)];
+  return (extraTestJobs ?? []).map((job) => extraTestNeedsFault(job, extraTestJobs ?? [], supported, settingLocation(locations, "extraTestJobs"))).find((fault) => fault !== undefined);
 };
 
 export const callerSetOf = Effect.fn("callerSetOf")(function* (workflows: readonly Workflow[], flags: SiteNameFlags, rerun: string, publishes: boolean, publishWorkspaces: boolean, needsReleaseChecks: boolean, publicRepository: boolean, docsBuild?: boolean, hasE2e?: boolean, releaseAssets?: boolean, platformPackages?: PlatformPackages, testTierShards?: TestTierShards, extraTestJobs?: readonly ExtraTestJob[], flakeCron?: string, mutationShardCount?: number, { setupNix = false, settingLocations: locations = {} }: Partial<Pick<CallerInputs, "setupNix" | "settingLocations">> = {}) {
@@ -180,7 +180,7 @@ export const callerSetOf = Effect.fn("callerSetOf")(function* (workflows: readon
   const extraFault = (extraTestJobs ?? []).map((job) => extraTestJobFault(job, settingLocation(locations, "extraTestJobs"))).find((fault) => fault !== undefined);
   if (extraFault !== undefined) return yield* new CallerSetFault({ message: extraFault });
   const ci = yield* heldCiJobs(site ? "site" : "code", workflows, publicRepository, buildDocs, hasE2e, (extraTestJobs ?? []).map(({ name }) => name));
-  const needsFault = needsFaultOf(extraTestJobs, ci, site, buildDocs, locations);
+  const needsFault = needsFaultOf(extraTestJobs, ci, buildDocs, locations);
   if (needsFault !== undefined) return yield* new CallerSetFault({ message: needsFault });
   const shardsFault = testTierShardsFault(ci, testTierShards, locations);
   if (shardsFault !== undefined) return yield* new CallerSetFault({ message: shardsFault });

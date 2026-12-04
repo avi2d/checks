@@ -3,11 +3,13 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { Schema } from "effect";
 import { withoutPullRequestEvent } from "../../lib/env.ts";
+import { evaluated, jobRuns } from "../../lib/workflow-expressions.ts";
 import { CHECKOUT, fixtureRepos, ran } from "../lib/fixture-repo.ts";
 
 const open = fixtureRepos("checks-workflow-extra-jobs-");
 const WORKFLOWS = join(CHECKOUT, "src", "delivery", "workflows.ts");
 const PLAIN_STEPS = join(CHECKOUT, "src", "delivery", "plain-steps.ts");
+const CI = join(CHECKOUT, "src", "delivery", "ci", "main.ts");
 
 const SANDBOX = {
   name: "sandbox",
@@ -129,7 +131,8 @@ const PUBLISH = {
 
 const CiJobs = Schema.Struct({
   jobs: Schema.Record(Schema.String, Schema.Struct({
-    needs: Schema.optionalKey(Schema.Unknown),
+    needs: Schema.optionalKey(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+    if: Schema.optionalKey(Schema.String),
     env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
     steps: Schema.Array(Schema.Struct({
       id: Schema.optionalKey(Schema.String),
@@ -167,7 +170,7 @@ test.each([["unknown"], ["missing"]])("an extra test job that needs %s is refuse
   for (const args of [[], ["--write"]]) {
     const result = await ran($`bun ${WORKFLOWS} ${args}`.cwd(repo.dir).env(withoutPullRequestEvent()));
     expect(result.exitCode).toBe(args.length === 0 ? 1 : 2);
-    expect(result.text).toContain(`extraTestJobs job publish needs ${name}, which names no generated job`);
+    expect(result.text).toContain(`extraTestJobs job publish needs ${name}, which is not a supported dependency`);
   }
 });
 
@@ -194,3 +197,71 @@ test("an extra test job that lists one need twice is refused instead of writing 
   expect(result.exitCode).toBe(1);
   expect(result.text).toContain("extraTestJobs job publish needs sandbox twice");
 });
+
+const skipsFor = (jobs: Awaited<ReturnType<typeof jobsOf>>, outputs: Readonly<Record<string, string>>): string => {
+  const env = jobs["checks"]?.steps.find((step) => step.run === "bunx checks-ci require-success")?.env;
+  expect(env?.["SKIPS"]).toBeDefined();
+  return evaluated(env?.["SKIPS"] ?? "", { needs: { changes: { outputs } } }).coerceString();
+};
+
+const gate = (results: Readonly<Record<string, { readonly result: string }>>, skips: string) =>
+  ran($`bun ${CI} require-success`.env({ ...withoutPullRequestEvent(), RESULTS: JSON.stringify(results), SKIPS: skips }));
+
+test("runAfterFailure publishes failed results instead of skipping, but never hides a failed test or runs after cancellation", async () => {
+  const repo = await repoWith(configWith([SANDBOX, PUBLISH]));
+  const env = withoutPullRequestEvent();
+  expect((await ran($`bun ${WORKFLOWS} --write`.cwd(repo.dir).env(env))).exitCode).toBe(0);
+  const baseline = await Bun.file(join(repo.dir, ".github/workflows/ci.yml")).text();
+  const defaultJobs = await jobsOf(repo.dir);
+  const full = { release: "false", "docs-only": "false", "tests-only": "false", browser: "true" };
+  const contexts = { needs: { changes: { outputs: full } } };
+  expect(jobRuns(defaultJobs["publish"]?.if ?? "", contexts, false)).toBe(false);
+
+  await repo.write({ "checks.config.ts": configWith([SANDBOX, { ...PUBLISH, runAfterFailure: false }]) });
+  expect((await ran($`bun ${WORKFLOWS} --write`.cwd(repo.dir).env(env))).exitCode).toBe(0);
+  expect(await Bun.file(join(repo.dir, ".github/workflows/ci.yml")).text()).toBe(baseline);
+
+  await repo.write({ "checks.config.ts": configWith([SANDBOX, { ...PUBLISH, runAfterFailure: true }]) });
+  expect((await ran($`bun ${WORKFLOWS} --write`.cwd(repo.dir).env(env))).exitCode).toBe(0);
+  const jobs = await jobsOf(repo.dir);
+  const condition = jobs["publish"]?.if ?? "";
+  expect(jobs["publish"]?.needs).toEqual(["changes", "sandbox"]);
+  for (const result of ["success", "failure", "skipped"]) {
+    expect(jobRuns(condition, { needs: { changes: { outputs: full }, sandbox: { result } } }, result === "success")).toBe(true);
+  }
+  expect(jobRuns(condition, contexts, false, true)).toBe(false);
+  for (const key of ["release", "docs-only"]) {
+    const outputs = { ...full, [key]: "true" };
+    expect(jobRuns(condition, { needs: { changes: { outputs } } }, false)).toBe(false);
+    const skipped = [...(key === "release" ? ["static"] : []), "unit", "e2e", "sandbox", "publish"];
+    const expectedSkips = skipsFor(jobs, outputs);
+    expect(expectedSkips.split(" ").sort()).toEqual([...skipped].sort());
+    expect((await gate(Object.fromEntries(skipped.map((name) => [name, { result: "skipped" }])), expectedSkips)).exitCode).toBe(0);
+  }
+  const skips = skipsFor(jobs, full);
+  expect(skips).toBe("");
+  expect((await gate({ sandbox: { result: "failure" }, publish: { result: "success" } }, skips)).exitCode).toBe(1);
+  expect((await gate({ sandbox: { result: "success" }, publish: { result: "skipped" } }, skips)).exitCode).toBe(1);
+  expect((await gate({ sandbox: { result: "success" }, publish: { result: "success" } }, skips)).exitCode).toBe(0);
+  expect((await ran($`bun ${WORKFLOWS}`.cwd(repo.dir).env(env))).exitCode).toBe(0);
+}, 30_000);
+
+test.each(["site", "browser", "native"])("a need on %s is refused instead of failing checks when a site build job skips", async (name) => {
+  const repo = await repoWith(undefined);
+  const env = withoutPullRequestEvent();
+  const written = await ran($`bun ${WORKFLOWS} --write --pages acme --domain acme.example --production acme/acme.example`.cwd(repo.dir).env(env));
+  expect(written.exitCode, written.text).toBe(0);
+  if (name === "native") {
+    await repo.write({
+      ".github/workflows/ci.yml": "name: ci\non: pull_request\njobs:\n  native:\n    needs: site\n    runs-on: ubuntu-latest\n    steps:\n      - id: test\n        run: bun run native\n",
+    });
+  }
+  for (const runAfterFailure of [false, true]) {
+    await repo.write({ "checks.config.ts": configWith([{ ...PUBLISH, needs: [name], runAfterFailure }]) });
+    for (const args of [[], ["--write"]]) {
+      const result = await ran($`bun ${WORKFLOWS} ${args}`.cwd(repo.dir).env(env));
+      expect(result.exitCode, result.text).toBe(args.length === 0 ? 1 : 2);
+      expect(result.text).toContain(`extraTestJobs job publish needs ${name}, which is not a supported dependency`);
+    }
+  }
+}, 30_000);

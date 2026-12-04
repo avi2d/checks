@@ -71,7 +71,7 @@ export function extraTestJobFault(job: ExtraTestJob, location = settingPath("ext
   return undefined;
 }
 
-export function extraTestNeedsFault(job: ExtraTestJob, jobs: readonly ExtraTestJob[], generated: readonly string[], location = settingPath("extraTestJobs")): string | undefined {
+export function extraTestNeedsFault(job: ExtraTestJob, jobs: readonly ExtraTestJob[], supported: readonly string[], location = settingPath("extraTestJobs")): string | undefined {
   const at = `${SETTINGS_FILE} ${location} job ${job.name}`;
   const waits = job.needs ?? [];
   const twice = waits.find((need, index) => waits.indexOf(need) !== index);
@@ -79,7 +79,7 @@ export function extraTestNeedsFault(job: ExtraTestJob, jobs: readonly ExtraTestJ
   for (const need of waits) {
     if (need === job.name) return `${at} needs itself, so remove it from needs`;
     if (need === "checks") return `${at} needs checks, but checks requires every test job, so remove it from needs`;
-    if (!generated.includes(need)) return `${at} needs ${need}, which names no generated job, so use a generated job or declare it`;
+    if (!supported.includes(need)) return `${at} needs ${need}, which is not a supported dependency, so remove it from needs`;
   }
   const edges = new Map(jobs.map((candidate) => [candidate.name, candidate.needs ?? []] as const));
   const visit = (name: string, trail: readonly string[]): string | undefined => {

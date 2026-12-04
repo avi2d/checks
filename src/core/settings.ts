@@ -89,7 +89,8 @@ export const ExtraTestJob = Schema.Struct({
   env: Schema.optionalKey(
     Schema.Record(EnvName, EnvValue).annotate({ description: "The environment variables the job sets for its setup and test commands." }),
   ),
-  needs: Schema.optionalKey(Schema.Array(JobId).annotate({ description: "The other generated jobs the job waits for besides changes, which ci.yml lists in needs after changes." })),
+  needs: Schema.optionalKey(Schema.Array(JobId).annotate({ description: "The generated jobs the job waits for besides changes, excluding site and test jobs that read its build." })),
+  runAfterFailure: Schema.optionalKey(Schema.Boolean.annotate({ description: "Whether the job runs after failed or skipped dependencies unless cancelled, while keeping its release and docs-only filters.", default: false })),
   testEnv: Schema.optionalKey(Schema.Record(EnvName, EnvValue).annotate({ description: "The environment variables set only on the step whose id is test, which the setup commands do not read." })),
   setup: Schema.optionalKey(Schema.Array(Command).annotate({ description: "The commands the job runs, one step each, before the test command, such as one that installs a tool." })),
   run: Command.annotate({ description: "The test command." }),

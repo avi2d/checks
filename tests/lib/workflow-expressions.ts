@@ -21,12 +21,12 @@ const STATUS_FUNCTION = /\b(?:success|failure|cancelled|always)\(\)/;
 
 const statusFunction = (name: string, value: boolean) => ({ name, minArgs: 0, maxArgs: 0, call: (): data.ExpressionData => new data.BooleanData(value) });
 
-export const jobRuns = (expression: string, contexts: Readonly<Record<string, Plain>>, everyAncestorSucceeded: boolean): boolean => {
+export const jobRuns = (expression: string, contexts: Readonly<Record<string, Plain>>, everyAncestorSucceeded: boolean, cancelled = false): boolean => {
   const inner = expression.startsWith(EXPRESSION + "{{") && expression.endsWith("}}") ? expression.slice(3, -2).trim() : expression;
   const checked = STATUS_FUNCTION.test(inner) ? inner : `success() && (${inner})`;
   const functions = new Map([
     ["always", statusFunction("always", true)],
-    ["cancelled", statusFunction("cancelled", false)],
+    ["cancelled", statusFunction("cancelled", cancelled)],
     ["failure", statusFunction("failure", false)],
     ["success", statusFunction("success", everyAncestorSucceeded)],
   ]);

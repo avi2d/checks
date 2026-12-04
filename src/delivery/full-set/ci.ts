@@ -195,10 +195,11 @@ function testJob(set: CallerSet, test: TestJob, claudeVersion: string | undefine
 function extraTestJob(set: CallerSet, job: ExtraTestJob): Job {
   const hold = holds(set);
   const waits = [...new Set(["changes", ...(job.needs ?? [])])];
+  const condition = notReleased(set) + " && " + NOT_DOCS_ONLY;
   return {
     id: job.name,
     needs: waits.length === 1 ? "changes" : "[" + waits.join(", ") + "]",
-    if: notReleased(set) + " && " + NOT_DOCS_ONLY,
+    if: job.runAfterFailure ? expression("!cancelled() && " + condition) : condition,
     runsOn: runnerOf(set.options.publicRepository),
     timeout: 30,
     permissions: holdPermissions(hold),
