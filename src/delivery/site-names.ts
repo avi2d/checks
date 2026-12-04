@@ -3,7 +3,7 @@ import { FlakeCron } from "../core/cron-fields.ts";
 import { KIT_PACKAGE_NAME } from "../core/test-script.ts";
 import { decodeMutationShardCount, decodeSetting, ExtraTestJobs, loadSettings, PlatformPackages, ReleaseAssets, RepositoryVisibility, SetupNix, TestTierShards, SETTINGS_FILE, settingLocation, type SettingLocations, type ExtraTestJob } from "../core/settings.ts";
 import { callerOptionsOf, RELEASE_ASSETS_SCRIPT, type CallerOptions } from "./caller-options.ts";
-import { ciJobsOf, extraTestJobFault, testTierOf, type CiJobs } from "./ci-jobs.ts";
+import { ciJobsOf, extraTestJobFault, extraTestNeedsFault, testTierOf, type CiJobs } from "./ci-jobs.ts";
 import { WorkspacePatterns, publicWorkspacesOf } from "./workspace-packages.ts";
 import { readTestScriptContext } from "./test-scripts.ts";
 import { calledFileOf, isRecord, workflowJobs, type Workflow } from "./workflow-references.ts";
@@ -158,6 +158,11 @@ function testTierShardsFault(ci: CiJobs, testTierShards: TestTierShards | undefi
   return tier === undefined ? undefined : `${SETTINGS_FILE} sets ${settingLocation(locations, "testTierShards")}.${tier}, but ci.yml has no default ${tier} test job running bunx checks-test --pr --tier=${tier}, so use that command or remove the key`;
 }
 
+const needsFaultOf = (extraTestJobs: readonly ExtraTestJob[] | undefined, ci: CiJobs, buildDocs: boolean, locations: SettingLocations): string | undefined => {
+  const supported = ["changes", "static", ...(buildDocs ? ["docs"] : []), ...ci.tests.filter(({ readsBuild }) => !readsBuild).map(({ name }) => name), ...(extraTestJobs ?? []).map(({ name }) => name)];
+  return (extraTestJobs ?? []).map((job) => extraTestNeedsFault(job, extraTestJobs ?? [], supported, settingLocation(locations, "extraTestJobs"))).find((fault) => fault !== undefined);
+};
+
 export const callerSetOf = Effect.fn("callerSetOf")(function* (workflows: readonly Workflow[], flags: SiteNameFlags, rerun: string, publishes: boolean, publishWorkspaces: boolean, needsReleaseChecks: boolean, publicRepository: boolean, docsBuild?: boolean, hasE2e?: boolean, releaseAssets?: boolean, platformPackages?: PlatformPackages, testTierShards?: TestTierShards, extraTestJobs?: readonly ExtraTestJob[], flakeCron?: string, mutationShardCount?: number, { setupNix = false, settingLocations: locations = {} }: Partial<Pick<CallerInputs, "setupNix" | "settingLocations">> = {}) {
   const buildDocs = docsBuild === true;
   const attachAssets = releaseAssets === true;
@@ -175,6 +180,8 @@ export const callerSetOf = Effect.fn("callerSetOf")(function* (workflows: readon
   const extraFault = (extraTestJobs ?? []).map((job) => extraTestJobFault(job, settingLocation(locations, "extraTestJobs"))).find((fault) => fault !== undefined);
   if (extraFault !== undefined) return yield* new CallerSetFault({ message: extraFault });
   const ci = yield* heldCiJobs(site ? "site" : "code", workflows, publicRepository, buildDocs, hasE2e, (extraTestJobs ?? []).map(({ name }) => name));
+  const needsFault = needsFaultOf(extraTestJobs, ci, buildDocs, locations);
+  if (needsFault !== undefined) return yield* new CallerSetFault({ message: needsFault });
   const shardsFault = testTierShardsFault(ci, testTierShards, locations);
   if (shardsFault !== undefined) return yield* new CallerSetFault({ message: shardsFault });
   const settled = { ...(mutationShardCount === undefined ? {} : { mutationShardCount }), ...(testTierShards === undefined ? {} : { testTierShards }), ...(extraTestJobs === undefined || extraTestJobs.length === 0 ? {} : { extraTestJobs }) };

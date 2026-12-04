@@ -194,10 +194,12 @@ function testJob(set: CallerSet, test: TestJob, claudeVersion: string | undefine
 
 function extraTestJob(set: CallerSet, job: ExtraTestJob): Job {
   const hold = holds(set);
+  const waits = [...new Set(["changes", ...(job.needs ?? [])])];
+  const condition = notReleased(set) + " && " + NOT_DOCS_ONLY;
   return {
     id: job.name,
-    needs: "changes",
-    if: notReleased(set) + " && " + NOT_DOCS_ONLY,
+    needs: waits.length === 1 ? "changes" : "[" + waits.join(", ") + "]",
+    if: job.runAfterFailure ? expression("!cancelled() && " + condition) : condition,
     runsOn: runnerOf(set.options.publicRepository),
     timeout: 30,
     permissions: holdPermissions(hold),
@@ -208,7 +210,7 @@ function extraTestJob(set: CallerSet, job: ExtraTestJob): Job {
       ...holdSteps(hold),
       ...claudeInstall(set.options.claudeVersion),
       ...(job.setup ?? []).map((command): Step => ({ run: scalar(command) })),
-      { id: TEST_STEP, run: scalar(job.run) },
+      { id: TEST_STEP, env: Object.entries(job.testEnv ?? {}).map(([key, value]) => [key, scalar(value)] as const), run: scalar(job.run) },
       keepArtifacts("artifacts-" + expression("job.check_run_id"), "artifacts/"),
     ],
   };

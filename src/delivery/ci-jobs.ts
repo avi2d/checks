@@ -71,6 +71,29 @@ export function extraTestJobFault(job: ExtraTestJob, location = settingPath("ext
   return undefined;
 }
 
+export function extraTestNeedsFault(job: ExtraTestJob, jobs: readonly ExtraTestJob[], supported: readonly string[], location = settingPath("extraTestJobs")): string | undefined {
+  const at = `${SETTINGS_FILE} ${location} job ${job.name}`;
+  const waits = job.needs ?? [];
+  const twice = waits.find((need, index) => waits.indexOf(need) !== index);
+  if (twice !== undefined) return `${at} needs ${twice} twice, so list it once`;
+  for (const need of waits) {
+    if (need === job.name) return `${at} needs itself, so remove it from needs`;
+    if (need === "checks") return `${at} needs checks, but checks requires every test job, so remove it from needs`;
+    if (!supported.includes(need)) return `${at} needs ${need}, which is not a supported dependency, so remove it from needs`;
+  }
+  const edges = new Map(jobs.map((candidate) => [candidate.name, candidate.needs ?? []] as const));
+  const visit = (name: string, trail: readonly string[]): string | undefined => {
+    for (const next of edges.get(name) ?? []) {
+      if (next === job.name) return `${at} needs ${[...trail, next].join(" needs ")}, which waits on itself, so break the cycle`;
+      if (!edges.has(next) || trail.includes(next)) continue;
+      const fault = visit(next, [...trail, next]);
+      if (fault !== undefined) return fault;
+    }
+    return undefined;
+  };
+  return visit(job.name, [job.name]);
+}
+
 const JOB_ID = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
 class CiJobsFault extends Schema.TaggedError<CiJobsFault>()("CiJobsFault", {

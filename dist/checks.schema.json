@@ -81,6 +81,30 @@
                 "additionalProperties": false,
                 "description": "The environment variables the job sets for its setup and test commands."
               },
+              "needs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
+                },
+                "description": "The generated jobs the job waits for besides changes, excluding site and test jobs that read its build."
+              },
+              "runAfterFailure": {
+                "type": "boolean",
+                "description": "Whether the job runs after failed or skipped dependencies unless cancelled, while keeping its release and docs-only filters.",
+                "default": false
+              },
+              "testEnv": {
+                "type": "object",
+                "patternProperties": {
+                  "^[A-Za-z_][A-Za-z0-9_]*$": {
+                    "type": "string",
+                    "pattern": "^[^\\r\\n]*$"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "The environment variables set only on the step whose id is test, which the setup commands do not read."
+              },
               "setup": {
                 "type": "array",
                 "items": {
@@ -101,7 +125,7 @@
             ],
             "additionalProperties": false
           },
-          "description": "The test jobs the generated ci.yml runs beside its default ones, each with its own environment, setup commands and test command.",
+          "description": "The test jobs the generated ci.yml runs beside its default ones, each with its own environment, setup commands, test command, waited-for jobs and test step environment.",
           "default": []
         },
         "mutationRunsOn": {

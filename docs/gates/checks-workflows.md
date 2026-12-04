@@ -292,6 +292,13 @@ export default defineConfig({
         setup: ["npm install --global acme-sandbox@1.2.3"],
         run: "bunx checks-test --tier=live",
       },
+      {
+        name: "publish",
+        needs: ["sandbox"],
+        runAfterFailure: true,
+        testEnv: { PUBLISH_TOKEN: "${{ secrets.PUBLISH_TOKEN }}" },
+        run: "bunx acme-publish --pr",
+      },
     ],
   },
 });
@@ -299,22 +306,32 @@ export default defineConfig({
 
 `name` is the id of the job in `ci.yml`.
 `env` sets environment variables on the job, so the setup and test commands both read them.
+`needs` lists the other generated jobs the job waits for besides `changes`.
+It excludes `site` and test jobs that read the site build, since those jobs skip on tests-only or browser-not-reached runs.
+`runAfterFailure` defaults to `false`.
+When `true`, the job runs after failed or skipped dependencies unless the run is cancelled.
+It keeps the release and docs-only filters.
+`testEnv` sets environment variables only on the step whose id is `test`, so the setup commands do not read them.
 `setup` lists commands that each run in a step of their own, in order, before the test command.
 `run` is the test command, and it runs in the step whose id is `test`.
-`env` and `setup` are optional.
+`env`, `needs`, `runAfterFailure`, `setup`, and `testEnv` are optional.
 
 `ci.yml` holds each declared job after the other test jobs, in the order the setting lists them.
-The job runs after `changes`, skips where the default test jobs skip, and `checks` requires it.
+Each job runs after `changes` and after every job its `needs` names.
+Each job uses the release and docs-only filters of the default code test jobs, and `checks` requires it.
+A successful publish job does not excuse a failed dependency from `checks`.
 It checks out the pull request head, sets up Bun, and uploads `artifacts/`.
 In a code repository, it also holds the draft pull request cancel step.
 
 The check accepts exactly the declared jobs.
-A job with a setup step or an `env` that the setting does not declare fails the check.
+A job whose setup, environment, dependencies, status condition, or test step environment differs from the setting fails the check.
 A hand edit to a declared job fails it too.
 Each setup command and the test command go through the [checks-plain-steps](checks-plain-steps.md) policy, so each is one plain command.
 `checks-workflows` refuses a command list such as `a && b`, a pipe, and a command named only at run time, such as `${{ matrix.install }}`.
 It also refuses a name listed twice and a name `ci.yml` already gives a job.
 Those names are `changes`, `static`, `site`, `docs`, `checks`, `unit`, `e2e` and `browser`.
+It refuses unsupported dependencies, one need listed twice, and a wait that returns to its own job through another job.
+An unsupported dependency is a name that is no job of the set, the job itself, `checks`, `site`, or a test job that reads the site build.
 
 ## The composed ci.yml
 
@@ -427,8 +444,8 @@ It names the fix.
 | Code | When |
 | --- | --- |
 | 0 | the workflow files are the set, or `--write` wrote it |
-| 1 | `workflows.flakeCron` is set in a site, `workflows.setupNix` is true in a site or a public repository, `workflows.extraTestJobs` takes a reserved job name or holds a setup or test command that is not plain, a file of the set is missing or differs, another workflow file appears, a job calls a workflow of another repository, the site workflows hold none, two values or an unparsable value of a name, a test job of `ci.yml` holds an unparsable input or a name a job cannot take, a caller passes an input the set cannot carry, or `checks.config.ts` sets `workflows.releaseAssets` or `workflows.platformPackages` in a site or a private repository, or `workflows.platformPackages` with a private `package.json` and no public workspace |
-| 2 | `workflows.mutationShardCount` is not an integer from 1 to 256, `workflows.flakeCron` or `workflows.setupNix` does not decode, `--write` meets `workflows.flakeCron` in a site or `workflows.setupNix: true` in a site or a public repository, `workflows.extraTestJobs` does not decode, including a job name listed twice, `--write` meets a reserved extra job name or a setup or test command that is not plain, the arguments do not parse, a workflow file or `package.json` cannot be read, a site write lacks one of the three names, holds two values of one, or names one that does not parse, a test job of `ci.yml` holds an unparsable input or a name a job cannot take, a caller passes an input the set cannot carry, `checks.config.ts` sets `workflows.releaseAssets` or `workflows.platformPackages` and `package.json` defines no `release:assets` script, `checks.config.ts` sets `workflows.platformPackages` in the kit or with a private `package.json` and more than one public workspace, or `--write` meets `workflows.releaseAssets` or `workflows.platformPackages` in a site or a private repository, or `workflows.platformPackages` with a private `package.json` and no public workspace |
+| 1 | `workflows.flakeCron` is set in a site, `workflows.setupNix` is true in a site or a public repository, `workflows.extraTestJobs` takes a reserved job name, holds a setup or test command that is not plain, or has a refused `needs` entry, a file of the set is missing or differs, another workflow file appears, a job calls a workflow of another repository, the site workflows hold none, two values or an unparsable value of a name, a test job of `ci.yml` holds an unparsable input or a name a job cannot take, a caller passes an input the set cannot carry, or `checks.config.ts` sets `workflows.releaseAssets` or `workflows.platformPackages` in a site or a private repository, or `workflows.platformPackages` with a private `package.json` and no public workspace |
+| 2 | `workflows.mutationShardCount` is not an integer from 1 to 256, `workflows.flakeCron` or `workflows.setupNix` does not decode, `--write` meets `workflows.flakeCron` in a site or `workflows.setupNix: true` in a site or a public repository, `workflows.extraTestJobs` does not decode, including a job name listed twice, `--write` meets a reserved extra job name, a setup or test command that is not plain, or a refused `needs` entry, the arguments do not parse, a workflow file or `package.json` cannot be read, a site write lacks one of the three names, holds two values of one, or names one that does not parse, a test job of `ci.yml` holds an unparsable input or a name a job cannot take, a caller passes an input the set cannot carry, `checks.config.ts` sets `workflows.releaseAssets` or `workflows.platformPackages` and `package.json` defines no `release:assets` script, `checks.config.ts` sets `workflows.platformPackages` in the kit or with a private `package.json` and more than one public workspace, or `--write` meets `workflows.releaseAssets` or `workflows.platformPackages` in a site or a private repository, or `workflows.platformPackages` with a private `package.json` and no public workspace |
 
 ## Sample output
 

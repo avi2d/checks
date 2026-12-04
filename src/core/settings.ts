@@ -78,16 +78,20 @@ export type PlatformPackages = typeof PlatformPackages.Type;
 
 const Command = Schema.String.check(Schema.isPattern(/^[^\r\n]*\S[^\r\n]*$/u, { message: "is not one line holding a command" }));
 
+const JobId = Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_-]*$/u, { message: "is not a job id, such as sandbox" }));
+const EnvName = Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]*$/u, { message: "is not an environment variable name, such as SANDBOX_TESTS" }));
+const EnvValue = Schema.String.check(Schema.isPattern(/^[^\r\n]*$/u, { message: "is not one line" }));
+
 export const ExtraTestJob = Schema.Struct({
-  name: Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_-]*$/u, { message: "is not a job id, such as sandbox" })).annotate({
+  name: JobId.annotate({
     description: "The id of the job in ci.yml, which the checks job requires.",
   }),
   env: Schema.optionalKey(
-    Schema.Record(
-      Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]*$/u, { message: "is not an environment variable name, such as SANDBOX_TESTS" })),
-      Schema.String.check(Schema.isPattern(/^[^\r\n]*$/u, { message: "is not one line" })),
-    ).annotate({ description: "The environment variables the job sets for its setup and test commands." }),
+    Schema.Record(EnvName, EnvValue).annotate({ description: "The environment variables the job sets for its setup and test commands." }),
   ),
+  needs: Schema.optionalKey(Schema.Array(JobId).annotate({ description: "The generated jobs the job waits for besides changes, excluding site and test jobs that read its build." })),
+  runAfterFailure: Schema.optionalKey(Schema.Boolean.annotate({ description: "Whether the job runs after failed or skipped dependencies unless cancelled, while keeping its release and docs-only filters.", default: false })),
+  testEnv: Schema.optionalKey(Schema.Record(EnvName, EnvValue).annotate({ description: "The environment variables set only on the step whose id is test, which the setup commands do not read." })),
   setup: Schema.optionalKey(Schema.Array(Command).annotate({ description: "The commands the job runs, one step each, before the test command, such as one that installs a tool." })),
   run: Command.annotate({ description: "The test command." }),
 });
@@ -95,7 +99,7 @@ export const ExtraTestJob = Schema.Struct({
 export type ExtraTestJob = typeof ExtraTestJob.Type;
 
 const EXTRA_TEST_JOBS_ANNOTATIONS = {
-  description: "The test jobs the generated ci.yml runs beside its default ones, each with its own environment, setup commands and test command.",
+  description: "The test jobs the generated ci.yml runs beside its default ones, each with its own environment, setup commands, test command, waited-for jobs and test step environment.",
   default: [],
 };
 
