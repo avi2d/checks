@@ -329,9 +329,9 @@ A hand edit to a declared job fails it too.
 Each setup command and the test command go through the [checks-plain-steps](checks-plain-steps.md) policy, so each is one plain command.
 `checks-workflows` refuses a command list such as `a && b`, a pipe, and a command named only at run time, such as `${{ matrix.install }}`.
 It also refuses a name listed twice and a name `ci.yml` already gives a job.
-It refuses unsupported dependencies, one need listed twice, and a wait that returns to its own job through another job.
-An unsupported dependency names no generated job, the job itself, `checks`, `site`, or a test job that reads the site build.
 Those names are `changes`, `static`, `site`, `docs`, `checks`, `unit`, `e2e` and `browser`.
+It refuses unsupported dependencies, one need listed twice, and a wait that returns to its own job through another job.
+An unsupported dependency is a name that is no job of the set, the job itself, `checks`, `site`, or a test job that reads the site build.
 
 ## The composed ci.yml
 
