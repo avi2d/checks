@@ -2,6 +2,14 @@
 
 Every release of `@avi2dg/checks`, newest first, written by the release from its conventional commits.
 
+## 0.123.0
+
+Released 2026-12-04.
+
+### Features
+
+- **delivery:** let extra test jobs wait on other jobs and scope secrets to the test step [#309](https://github.com/avi2d/checks/pull/309)
+
 ## 0.122.1
 
 Released 2026-12-03.
