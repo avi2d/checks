@@ -79,7 +79,7 @@ export function differentLines(holds: string, writes: string): readonly Differen
 export function differencesOf(set: CallerSet, present: readonly WorkflowFile[], kept: KeptFiles): readonly Difference[] {
   const required = requiredSet(set, kept.kit);
   const byHand = byHandSet(set, kept.kit);
-  const generated = [...required, ...byHand].map(({ name }) => name);
+  const generated = generatedNamesOf(set, kept.kit);
   const ignored = (name: string): boolean => isIgnoredWorkflow(name, kept, generated);
   const held = new Map(present.filter(({ name }) => !ignored(name)).map(({ name, text }) => [name, text]));
   const known = new Set(generated);

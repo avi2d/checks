@@ -5,7 +5,7 @@ const WorkflowFileName = Schema.String.check(
 );
 
 const HAND_WRITTEN_FILES_ANNOTATIONS = {
-  description: "The names of workflow files under .github/workflows that the repository writes by hand beside the generated set, which checks-workflows keeps instead of deleting. A name of a file the set writes is refused.",
+  description: "The names of workflow files under .github/workflows that the repository writes by hand beside the generated set, which checks-workflows keeps instead of deleting. The name of any file of the set, required or optional, is refused, whether or not the file is present.",
   default: [],
 };
 
