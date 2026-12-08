@@ -2,6 +2,14 @@
 
 Every release of `@avi2dg/checks`, newest first, written by the release from its conventional commits.
 
+## 0.124.0
+
+Released 2026-12-08.
+
+### Features
+
+- **delivery:** keep hand-written workflow files with workflows.handWrittenFiles [#312](https://github.com/avi2d/checks/pull/312)
+
 ## 0.123.0
 
 Released 2026-12-04.
