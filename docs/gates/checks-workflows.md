@@ -348,9 +348,10 @@ A hand edit to a declared job fails it too.
 Each setup command and the test command go through the [checks-plain-steps](checks-plain-steps.md) policy, so each is one plain command.
 `checks-workflows` refuses a command list such as `a && b`, a pipe, and a command named only at run time, such as `${{ matrix.install }}`.
 It also refuses a name listed twice and a name `ci.yml` already gives a job.
-Those names are `changes`, `static`, `site`, `docs`, `checks`, `unit`, `e2e` and `browser`.
+Those names are `changes`, `static`, `site`, `docs`, `acquisition`, `checks`, `unit`, `e2e` and `browser`.
 It refuses unsupported dependencies, one need listed twice, and a wait that returns to its own job through another job.
 An unsupported dependency is a name that is no job of the set, the job itself, `checks`, `site`, or a test job that reads the site build.
+`acquisition` and each `<job>-retry` job are unsupported dependencies too.
 
 ## The composed ci.yml
 
@@ -365,7 +366,7 @@ An unsupported dependency is a name that is no job of the set, the job itself, `
 | each test job | after `changes`, or after `site` when it reads the build, and runs its one command in the step whose id is `test` |
 | `acquisition` | after the test jobs, when one of them was cancelled and the run was not, and names the jobs to run again, as [Lost runners](#lost-runners) says |
 | `<job>-retry` | after `acquisition`, once for each test job, and runs that job again only when `acquisition` names it |
-| `checks` | always, after every other job, and fails unless each one passed or skipped as allowed |
+| `checks` | always, after every other job, and fails unless each one passed, skipped as allowed, or was named by `acquisition` to run again and its retry passed |
 
 Branch protection reads the gate job as `checks`.
 The `e2e` job installs the gitleaks binary the kit pins in the shared cache before it runs tests.
@@ -438,7 +439,8 @@ A test job that needs its own environment or setup steps goes in [`workflows.ext
 
 GitHub cancels a job when no hosted runner takes it, as when `macos-latest` has no capacity.
 Then the job has no runner, no steps, and the annotation `The job was not acquired by Runner of type hosted even after multiple attempts`.
-The `acquisition` job finds such a test job with [`checks-ci acquisition`](checks-ci.md), and its `<job>-retry` job runs it once more in the same run, on the same commit and runner labels.
+The `acquisition` job finds such a test job with [`checks-ci acquisition`](checks-ci.md).
+Then its `<job>-retry` job runs it once more in the same run, on the same commit and runner labels.
 A job that skipped because a job it waits for lost its runner runs again too, after that job's retry passes.
 A sharded job runs again only the shards that lost their runner.
 The `checks` job counts a passing retry in place of the job it repeats.
