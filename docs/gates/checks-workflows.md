@@ -445,6 +445,8 @@ A job that skipped because a job it waits for lost its runner runs again too, af
 It runs again only when each other job it waits for passed.
 A sharded job runs again only the shards that lost their runner.
 The `checks` job counts a passing retry in place of the job it repeats.
+A ruleset that requires a test job by name stays blocked when that job loses its runner.
+Its retry reports as `<job>-retry`, and only `checks` counts it.
 A failed test, a job cancelled after a runner took it, a failed retry and a run cancelled by a newer push stay red.
 A test job named `<job>-retry` beside a test job named `<job>` is refused.
 
