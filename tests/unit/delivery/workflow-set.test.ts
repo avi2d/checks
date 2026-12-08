@@ -6,6 +6,7 @@ import { fullActions } from "../../../src/delivery/full-set/actions.ts";
 import { MUTATION_WORKFLOW } from "../../../src/delivery/full-set/mutation.ts";
 import { CHECKOUT, DOWNLOAD, UPLOAD } from "../../../src/delivery/full-set/steps.ts";
 import { findStepFaults } from "../../../src/delivery/plain-steps.ts";
+import { ACQUISITION_JOB, retryJobOf } from "../../../src/delivery/retry-jobs.ts";
 import { remoteCallsOf } from "../../../src/delivery/remote-calls.ts";
 import { callerSetOf } from "../../../src/delivery/site-names.ts";
 import { byHandSet, differencesOf, requiredSet, type KeptFiles, type WorkflowFile } from "../../../src/delivery/workflow-set.ts";
@@ -478,7 +479,9 @@ function skippedAndPassed(set: CallerSet, change: Change): readonly (readonly st
   };
   const contexts = { needs: { changes: { outputs }, site: { outputs: { browser: outputs["browser"] } } } };
   const skipped: string[] = [];
-  for (const [name, job] of Object.entries(ciJobs(set)).filter(([id]) => id !== "checks")) {
+  const jobs = ciJobs(set);
+  const retries = [ACQUISITION_JOB, ...Object.keys(jobs).map(retryJobOf)];
+  for (const [name, job] of Object.entries(jobs).filter(([id]) => id !== "checks" && !retries.includes(id))) {
     const needs = job["needs"];
     const condition = job["if"];
     if ((typeof needs === "string" && skipped.includes(needs)) || (typeof condition === "string" && !truthy(evaluated(condition, contexts)))) skipped.push(name);
@@ -531,9 +534,7 @@ test("a docs-only pull request that skips the docs build or lets its failure pas
 });
 
 const heldCi = (document: unknown) => ({ path: ".github/workflows/ci.yml", document, text: JSON.stringify(document) });
-
 const setOfCi = (document: unknown): CallerSet => Effect.runSync(callerSetOf([heldCi(document)], {}, "checks-workflows --write", false, false, false, false, false));
-
 const faultOfCi = (document: unknown): string => Effect.runSync(Effect.flip(callerSetOf([heldCi(document)], {}, "checks-workflows --write", false, false, false, false, false))).message;
 
 const withE2e = (name: string, edit: (job: Record<string, unknown>) => Record<string, unknown> = (job) => job): Record<string, unknown> => {
