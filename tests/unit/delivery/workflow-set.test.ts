@@ -440,13 +440,14 @@ test("a ci.yml that writes the long release rule into a job other than changes, 
       "tests-only": "false",
       ...(runsOnRelease ? { "check-release": String(release) } : {}),
     });
-    for (const [name, job] of Object.entries(ciJobs(set))) {
-      if (name === "changes") continue;
-      const condition = typeof job["if"] === "string" ? job["if"] : "";
-      if (condition === "" || condition === "always()") continue;
-      const runsDespiteReleaseGithub = truthy(evaluated(condition, { github: githubOf(released), needs: { changes: { outputs: outputs(false) } } }));
-      const runsOnReleaseOutput = truthy(evaluated(condition, { github: githubOf(ordinary), needs: { changes: { outputs: outputs(true) } } }));
-      expect([name, runsDespiteReleaseGithub, runsOnReleaseOutput]).toEqual([name, true, runsOnRelease || job["needs"] === "site"]);
+    const jobs = ciJobs(set);
+    const retried = new Map(Object.keys(jobs).map((name) => [retryJobOf(name), name]));
+    const runs = (condition: string, github: ReleaseContext, release: boolean, base: string): boolean => truthy(evaluated(condition, { github: githubOf(github), needs: { acquisition: { outputs: { retry: JSON.stringify([base]) } }, changes: { outputs: outputs(release) } } }));
+    for (const [name, job] of Object.entries(jobs)) {
+      const base = retried.get(name) ?? name;
+      const [original, condition] = [jobs[base]?.["if"], job["if"]];
+      if (name === "changes" || name === ACQUISITION_JOB || typeof original !== "string" || original === "always()" || typeof condition !== "string") continue;
+      expect([name, runs(condition, released, false, base), runs(condition, ordinary, true, base)]).toEqual([name, true, runsOnRelease || jobs[base]?.["needs"] === "site"]);
     }
   }
 });
