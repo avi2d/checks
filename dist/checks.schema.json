@@ -194,6 +194,15 @@
           "type": "boolean",
           "description": "Whether unit, e2e, release suite, flake, and whole-tree test jobs in private code repositories run nix --version before tests. The jobs do not install Nix.",
           "default": false
+        },
+        "handWrittenFiles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.ya?ml$"
+          },
+          "description": "The names of workflow files under .github/workflows that the repository writes by hand beside the generated set, which checks-workflows keeps instead of deleting. A name of a file the set writes is refused.",
+          "default": []
         }
       },
       "additionalProperties": false

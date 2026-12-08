@@ -226,6 +226,7 @@ const SETTING_READERS = {
   mutationShardCount: "[checks-mutation](../gates/checks-mutation.md#running-it-in-ci)",
   selfHostedRunners: "[checks-ci-wiring](../gates/checks-ci-wiring.md)",
   setupNix: "[checks-workflows](../gates/checks-workflows.md#set-up-nix)",
+  handWrittenFiles: "[checks-workflows](../gates/checks-workflows.md#keep-a-hand-written-workflow)",
   copy: "[checks-copy](../gates/checks-copy.md)",
   frontendSyntax: "[checks-frontend-syntax](../gates/checks-frontend-syntax.md)",
   nestedOxlintConfigs: "[checks-lint-coverage](../gates/checks-lint-coverage.md#nested-oxlint-configs)",

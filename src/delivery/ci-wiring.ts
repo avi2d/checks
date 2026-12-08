@@ -16,7 +16,7 @@ import { findRunnerFaults, formatRunnerReport, jobRuns, readRunnerConfig } from 
 import { findScheduledRuns, formatScheduledRunReport } from "./schedule-policy.ts";
 import { invokes, mentions, plainCommand, type Command } from "./shell-command.ts";
 import { callerInputsOf, callerSetOf, type CallerSet } from "./site-names.ts";
-import { scheduledFlakeOf } from "./workflow-set.ts";
+import { scheduledFlakeOf, type KeptFiles } from "./workflow-set.ts";
 import { countOf, heldDifferences, readActionFiles } from "./held-set.ts";
 import { findMissingWorkflows, formatMissingReport, isRecord, localUses, names, skippedBy, switchedOff, workflowJobs, type Workflow } from "./workflow-references.ts";
 
@@ -328,21 +328,21 @@ const checkMutation = Effect.fn("checkMutation")(function* (root: string, workfl
   return { expected, ok: fits && handRolled.length === 0 };
 });
 
-type WrittenSet = { readonly set: CallerSet; readonly kit: boolean };
+type WrittenSet = { readonly set: CallerSet; readonly kept: KeptFiles };
 
 const writtenSetOf = Effect.fn("writtenSetOf")(function* (root: string, workflows: readonly Workflow[]) {
   if (workflows.length === 0) return undefined;
   return yield* Effect.gen(function* () {
     const inputs = yield* callerInputsOf(root);
     const set = yield* callerSetOf(workflows, {}, "checks-workflows --write", inputs.publishes, inputs.publishWorkspaces, inputs.needsReleaseChecks, inputs.publicRepository, inputs.docsBuild, inputs.hasE2e, inputs.releaseAssets, inputs.platformPackages, inputs.testTierShards, inputs.extraTestJobs, inputs.flakeCron, inputs.mutationShardCount, inputs);
-    return { set, kit: inputs.kit };
+    return { set, kept: { kit: inputs.kit, handWrittenFiles: inputs.handWrittenFiles } };
   }).pipe(Effect.catch((fault) => Console.error(`ci-wiring: ${fault.message}`).pipe(Effect.as(undefined))));
 });
 
-const holdsWrittenSet = Effect.fn("holdsWrittenSet")(function* (root: string, workflows: readonly Workflow[], { set, kit }: WrittenSet) {
+const holdsWrittenSet = Effect.fn("holdsWrittenSet")(function* (root: string, workflows: readonly Workflow[], { set, kept }: WrittenSet) {
   const present = workflows.map(({ path, text }) => ({ name: path.slice(WORKFLOWS.length + 1), text }));
   const actions = yield* readActionFiles(root).pipe(Effect.catch((fault) => Console.error(`ci-wiring: ${fault.message}`).pipe(Effect.as(undefined))));
-  return actions !== undefined && countOf(heldDifferences(set, present, actions, kit)) === 0;
+  return actions !== undefined && countOf(heldDifferences(set, present, actions, kept)) === 0;
 });
 
 const reportGaps = Effect.fn("reportGaps")(function* (root: string, workflows: readonly Workflow[], written: WrittenSet | undefined) {

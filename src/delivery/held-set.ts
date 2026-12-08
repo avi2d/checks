@@ -2,7 +2,7 @@ import { Effect, FileSystem, Path } from "effect";
 import { ACTION_FILES, fullActions, type RepositoryFile } from "./full-set/actions.ts";
 import type { CallerSet, HeldFile } from "./site-names.ts";
 import { WORKFLOWS } from "./site-names.ts";
-import { differenceLines, differencesOf, differentLines, type Difference } from "./workflow-set.ts";
+import { differenceLines, differencesOf, differentLines, type Difference, type KeptFiles } from "./workflow-set.ts";
 
 export const readActionFiles = Effect.fn("readActionFiles")(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -31,8 +31,8 @@ function actionDifferences(set: CallerSet, present: readonly RepositoryFile[]): 
 
 export type HeldDifferences = { readonly workflows: readonly Difference[]; readonly actions: readonly Difference[] };
 
-export function heldDifferences(set: CallerSet, workflows: readonly Pick<HeldFile, "name" | "text">[], actions: readonly RepositoryFile[], kit: boolean): HeldDifferences {
-  return { workflows: differencesOf(set, workflows, kit), actions: actionDifferences(set, actions) };
+export function heldDifferences(set: CallerSet, workflows: readonly Pick<HeldFile, "name" | "text">[], actions: readonly RepositoryFile[], kept: KeptFiles): HeldDifferences {
+  return { workflows: differencesOf(set, workflows, kept), actions: actionDifferences(set, actions) };
 }
 
 export const countOf = ({ workflows, actions }: HeldDifferences): number => workflows.length + actions.length;
