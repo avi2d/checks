@@ -442,7 +442,7 @@ test("a ci.yml that writes the long release rule into a job other than changes, 
     });
     const jobs = ciJobs(set);
     const retried = new Map(Object.keys(jobs).map((name) => [retryJobOf(name), name]));
-    const runs = (condition: string, github: ReleaseContext, release: boolean, base: string): boolean => truthy(evaluated(condition, { github: githubOf(github), needs: { acquisition: { outputs: { retry: JSON.stringify([base]) } }, changes: { outputs: outputs(release) } } }));
+    const runs = (condition: string, github: ReleaseContext, release: boolean, base: string): boolean => truthy(evaluated(condition, { github: githubOf(github), needs: { acquisition: { outputs: { retry: JSON.stringify([base]) } }, changes: { result: "success", outputs: outputs(release) }, site: { result: "success" } } }));
     for (const [name, job] of Object.entries(jobs)) {
       const base = retried.get(name) ?? name;
       const [original, condition] = [jobs[base]?.["if"], job["if"]];

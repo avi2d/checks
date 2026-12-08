@@ -165,7 +165,7 @@ jobs:
 
   unit-retry:
     needs: [acquisition, changes]
-    if: ${{ !cancelled() && contains(needs.acquisition.outputs.retry, '"unit"') && (needs.changes.outputs.release != 'true' && needs.changes.outputs.docs-only != 'true') }}
+    if: ${{ !cancelled() && contains(needs.acquisition.outputs.retry, '"unit"') && (needs.changes.outputs.release != 'true' && needs.changes.outputs.docs-only != 'true') && needs.changes.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -194,7 +194,7 @@ jobs:
 
   e2e-retry:
     needs: [acquisition, changes]
-    if: ${{ !cancelled() && contains(needs.acquisition.outputs.retry, '"e2e"') && (needs.changes.outputs.release != 'true' && needs.changes.outputs.docs-only != 'true') }}
+    if: ${{ !cancelled() && contains(needs.acquisition.outputs.retry, '"e2e"') && (needs.changes.outputs.release != 'true' && needs.changes.outputs.docs-only != 'true') && needs.changes.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

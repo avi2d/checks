@@ -442,6 +442,7 @@ Then the job has no runner, no steps, and the annotation `The job was not acquir
 The `acquisition` job finds such a test job with [`checks-ci acquisition`](checks-ci.md).
 Then its `<job>-retry` job runs it once more in the same run, on the same commit and runner labels.
 A job that skipped because a job it waits for lost its runner runs again too, after that job's retry passes.
+It runs again only when each other job it waits for passed.
 A sharded job runs again only the shards that lost their runner.
 The `checks` job counts a passing retry in place of the job it repeats.
 A failed test, a job cancelled after a runner took it, a failed retry and a run cancelled by a newer push stay red.

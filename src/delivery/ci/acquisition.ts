@@ -40,11 +40,17 @@ const shardOf = (name: string, leg: Job): number | undefined => {
   return leg.name === name || !Number.isInteger(value) ? undefined : value;
 };
 
+const passedEveryLeg = (name: string, jobs: readonly Job[]): boolean => {
+  const legs = legsOf(name, jobs);
+  return legs.length > 0 && legs.every((leg) => leg.conclusion === "success");
+};
+
 export type Plan = { readonly retry: readonly string[]; readonly shards: Readonly<Record<string, readonly number[]>> };
 
 const everyShard = (count: number): readonly number[] => Array.from({ length: count }, (_, index) => index + 1);
 
-// A job runs again when every leg passed or lost its runner and one did lose it, or when it skipped because a job it waits for lost its runner.
+// A job runs again when every leg passed or lost its runner and one did lose it,
+// or when it skipped because a job it waits for lost its runner and every other test job it waits for passed.
 export function retryPlan(retryables: readonly Retryable[], jobs: readonly Job[], lost: (job: Job) => boolean): Plan {
   const byName = new Map(retryables.map((retryable) => [retryable.name, retryable] as const));
   const decided = new Map<string, readonly Job[] | undefined>();
@@ -53,11 +59,10 @@ export function retryPlan(retryables: readonly Retryable[], jobs: readonly Job[]
     const legs = legsOf(name, jobs);
     const lostLegs = legs.filter(lost);
     const ownLoss = lostLegs.length > 0 && legs.every((leg) => leg.conclusion === "success" || lost(leg));
+    const waits = (byName.get(name)?.waits ?? []).filter((need) => byName.has(need) && !trail.includes(need));
+    const retried = (need: string): boolean => legsToRetry(need, [...trail, need]) !== undefined;
     const waitedLoss =
-      !ownLoss &&
-      legs.length > 0 &&
-      legs.every((leg) => leg.conclusion === "skipped") &&
-      (byName.get(name)?.waits ?? []).some((need) => byName.has(need) && !trail.includes(need) && legsToRetry(need, [...trail, need]) !== undefined);
+      !ownLoss && legs.length > 0 && legs.every((leg) => leg.conclusion === "skipped") && waits.some(retried) && waits.every((need) => passedEveryLeg(need, jobs) || retried(need));
     const chosen = ownLoss ? lostLegs : waitedLoss ? legs : undefined;
     decided.set(name, chosen);
     return chosen;

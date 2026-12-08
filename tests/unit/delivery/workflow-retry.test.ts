@@ -56,18 +56,30 @@ test("a retry job runs only when the acquisition job names its own job and the j
   expect(gate?.["env"]).toMatchObject({ RETRIES: "unit e2e" });
 });
 
-test("a retry of a job that waits for another runs after that job's retry passes or was not needed, and not after it fails, and a sharded retry runs only the shards the acquisition job names", () => {
+test("a retry of a job that waits for another runs after that job passed or its retry passed, and not after it or its retry fails, and a sharded retry runs only the shards the acquisition job names", () => {
   const set: CallerSet = { ...CODE, testTierShards: { e2e: 2 }, extraTestJobs: [{ name: "publish", run: "bunx publish" }, { name: "report", run: "bunx report", needs: ["publish"] }] };
   const jobs = ciJobs(set);
   expect(stepsOf(jobs["acquisition"] ?? {}).find((step) => step["id"] === "plan")?.["env"]).toMatchObject({ JOBS: "unit e2e/2 publish report:publish" });
   expect(jobs["acquisition"]?.["outputs"]).toMatchObject({ "e2e-shards": EXPRESSION + "{{ steps.plan.outputs.e2e-shards || '[]' }}" });
   expect(jobs["e2e-retry"]?.["strategy"]).toEqual({ "fail-fast": false, matrix: { shard: EXPRESSION + "{{ fromJSON(needs.acquisition.outputs.e2e-shards) }}" } });
   expect(jobs["report-retry"]?.["needs"]).toEqual(["acquisition", "changes", "publish", "publish-retry"]);
-  const report = (result: string, retry = '["publish","report"]') => retryRuns(jobs["report-retry"], retry, { "publish-retry": { result } });
-  expect(report("success")).toBe(true);
-  expect(report("skipped", '["report"]')).toBe(true);
-  expect(report("failure")).toBe(false);
-  expect(report("cancelled")).toBe(false);
+  const report = (publish: string, publishRetry: string, retry = '["publish","report"]') =>
+    retryRuns(jobs["report-retry"], retry, { publish: { result: publish }, "publish-retry": { result: publishRetry } });
+  expect(report("cancelled", "success")).toBe(true);
+  expect(report("success", "skipped", '["report"]')).toBe(true);
+  expect(report("cancelled", "failure")).toBe(false);
+  expect(report("cancelled", "cancelled")).toBe(false);
+  expect(report("failure", "skipped")).toBe(false);
+});
+
+test("a retry of a job that waits for static and a lost test job runs after static failed, or after its other test job failed, fails", () => {
+  const set: CallerSet = { ...CODE, extraTestJobs: [{ name: "report", run: "bunx report", needs: ["static", "unit", "e2e"] }] };
+  const jobs = ciJobs(set);
+  const report = (staticResult: string, e2e: string) =>
+    retryRuns(jobs["report-retry"], '["unit","report"]', { static: { result: staticResult }, unit: { result: "cancelled" }, "unit-retry": { result: "success" }, e2e: { result: e2e }, "e2e-retry": { result: "skipped" } });
+  expect(report("success", "success")).toBe(true);
+  expect(report("failure", "success")).toBe(false);
+  expect(report("success", "failure")).toBe(false);
 });
 
 test("a held ci.yml test job named as another test job's retry is refused instead of clashing with the written retry job", () => {

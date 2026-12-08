@@ -287,11 +287,13 @@ function acquisitionJob(set: CallerSet, runs: readonly TestRun[]): Job {
 // Only a sharded job holds a matrix, so the spread job carries none the retry must drop.
 function retryJob({ job, needs, condition, afterFailure, shards }: TestRun, names: readonly string[]): Job {
   const waited = needs.filter((need) => names.includes(need)).map(retryJobOf);
+  const passed = (need: string): string => "needs." + need + ".result == 'success'";
+  const neededSuccess = needs.map((need) => (names.includes(need) ? "(" + passed(need) + " || " + passed(retryJobOf(need)) + ")" : passed(need)));
   const terms = [
     "!cancelled()",
     "contains(" + acquisitionNeed("retry") + ", '\"" + job.id + "\"')",
     ...(condition === undefined ? [] : ["(" + condition + ")"]),
-    ...(afterFailure ? [] : waited.map((retry) => "needs." + retry + ".result != 'failure' && needs." + retry + ".result != 'cancelled'")),
+    ...(afterFailure ? [] : neededSuccess),
   ];
   return {
     ...job,

@@ -99,6 +99,13 @@ test("a job skipped because the job it waits for lost its runner that does not r
   expect(retryPlan(read("e2e/2 report:e2e"), [renamed(jobOf(MACOS_LOST), "e2e (1)"), passed("e2e (2)"), skipped("report")], lostOf)).toEqual({ retry: ["e2e", "report"], shards: { e2e: [1] } });
 });
 
+test("a job skipped after one job it waits for failed that runs again because another job it waits for lost its runner fails", () => {
+  const waiting = read("build compiled-macos report:build,compiled-macos");
+  const macosLost = renamed(jobOf(MACOS_LOST), "compiled-macos");
+  expect(retryPlan(waiting, [renamed(jobOf(UNIT_FAILED), "build"), macosLost, skipped("report")], lostOf).retry).toEqual(["compiled-macos"]);
+  expect(retryPlan(waiting, [passed("build"), macosLost, skipped("report")], lostOf).retry).toEqual(["compiled-macos", "report"]);
+});
+
 test("a jobs word that reads back as another job, shard count or wait list fails", () => {
   const retryables = [{ name: "unit", shards: undefined, waits: [] }, { name: "e2e", shards: 3, waits: [] }, { name: "package", shards: undefined, waits: ["build", "e2e"] }];
   expect(retryablesOf(retryables.map(retryableWord).join(" "))).toEqual(retryables);
