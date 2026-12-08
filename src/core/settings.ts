@@ -1,6 +1,7 @@
 import { Console, Effect, FileSystem, Path, Schema, Struct } from "effect";
 import { browserSettingDestination, LegacyBrowserFields } from "./browser-settings.ts";
 import { FlakeCron } from "./cron-fields.ts";
+import { HandWrittenFiles } from "./hand-written-files.ts";
 import { Usage } from "./main.ts";
 
 export const SETTINGS_FILE = "checks.config.ts";
@@ -153,7 +154,7 @@ export const SetupNix = Schema.Boolean.annotate({
   default: false,
 });
 
-const workflowOnly = { setupNix: Schema.optionalKey(SetupNix) };
+const workflowOnly = { setupNix: Schema.optionalKey(SetupNix), handWrittenFiles: Schema.optionalKey(HandWrittenFiles) };
 
 export type SettingKey = keyof typeof legacy | keyof typeof workflowOnly;
 

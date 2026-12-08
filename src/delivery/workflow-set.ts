@@ -11,9 +11,21 @@ const KIT_OWN = ["release.yml", "release-pr.yml"];
 // A private repository's pull request text reaches no public reader, so the set writes no scan there and keeps one it holds.
 const HELD_SCAN = "pr-text.yml";
 
-export function isIgnoredWorkflow(name: string, kit: boolean, required: readonly WorkflowFile[]): boolean {
-  const keptByHand = name === HELD_SCAN || (kit && KIT_OWN.includes(name));
-  return keptByHand && !required.some((file) => file.name === name);
+export type KeptFiles = { readonly kit: boolean; readonly handWrittenFiles: readonly string[] };
+
+// A listed name the set writes stays judged as the set's file, so listing it never lets a project replace the kit's text.
+export function isIgnoredWorkflow(name: string, { kit, handWrittenFiles }: KeptFiles, generated: readonly string[]): boolean {
+  const keptByHand = name === HELD_SCAN || (kit && KIT_OWN.includes(name)) || handWrittenFiles.includes(name);
+  return keptByHand && !generated.includes(name);
+}
+
+export function generatedNamesOf(set: CallerSet, kit: boolean): readonly string[] {
+  return [...requiredSet(set, kit), ...byHandSet(set, kit)].map(({ name }) => name);
+}
+
+export function handWrittenCollisionsOf(set: CallerSet, { kit, handWrittenFiles }: KeptFiles): readonly string[] {
+  const generated = generatedNamesOf(set, kit);
+  return handWrittenFiles.filter((name) => generated.includes(name));
 }
 
 export type WorkflowFile = { readonly name: string; readonly text: string };
@@ -64,12 +76,13 @@ export function differentLines(holds: string, writes: string): readonly Differen
   );
 }
 
-export function differencesOf(set: CallerSet, present: readonly WorkflowFile[], kit: boolean): readonly Difference[] {
-  const required = requiredSet(set, kit);
-  const ignored = (name: string): boolean => isIgnoredWorkflow(name, kit, required);
+export function differencesOf(set: CallerSet, present: readonly WorkflowFile[], kept: KeptFiles): readonly Difference[] {
+  const required = requiredSet(set, kept.kit);
+  const byHand = byHandSet(set, kept.kit);
+  const generated = generatedNamesOf(set, kept.kit);
+  const ignored = (name: string): boolean => isIgnoredWorkflow(name, kept, generated);
   const held = new Map(present.filter(({ name }) => !ignored(name)).map(({ name, text }) => [name, text]));
-  const byHand = byHandSet(set, kit);
-  const known = new Set([...required, ...byHand].map(({ name }) => name));
+  const known = new Set(generated);
   const judged = [...required, ...byHand.filter(({ name }) => held.has(name))];
   return [
     ...judged.flatMap((file): readonly Difference[] => {

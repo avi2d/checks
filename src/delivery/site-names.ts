@@ -1,5 +1,6 @@
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { FlakeCron } from "../core/cron-fields.ts";
+import { HandWrittenFiles } from "../core/hand-written-files.ts";
 import { KIT_PACKAGE_NAME } from "../core/test-script.ts";
 import { decodeMutationShardCount, decodeSetting, ExtraTestJobs, loadSettings, PlatformPackages, ReleaseAssets, RepositoryVisibility, SetupNix, TestTierShards, SETTINGS_FILE, settingLocation, type SettingLocations, type ExtraTestJob } from "../core/settings.ts";
 import { callerOptionsOf, RELEASE_ASSETS_SCRIPT, type CallerOptions } from "./caller-options.ts";
@@ -242,7 +243,7 @@ const readPackage = Effect.fn("readPackage")(function* (root: string) {
   );
 });
 
-export type CallerInputs = { readonly publishes: boolean; readonly publishWorkspaces: boolean; readonly needsReleaseChecks: boolean; readonly kit: boolean; readonly publicRepository: boolean; readonly docsBuild: boolean; readonly hasE2e: boolean; readonly releaseAssets: boolean; readonly platformPackages: PlatformPackages | undefined; readonly testTierShards?: TestTierShards; readonly extraTestJobs?: readonly ExtraTestJob[]; readonly flakeCron: string | undefined; readonly mutationShardCount: number | undefined; readonly setupNix: boolean; readonly settingLocations?: SettingLocations };
+export type CallerInputs = { readonly publishes: boolean; readonly publishWorkspaces: boolean; readonly needsReleaseChecks: boolean; readonly kit: boolean; readonly publicRepository: boolean; readonly docsBuild: boolean; readonly hasE2e: boolean; readonly releaseAssets: boolean; readonly platformPackages: PlatformPackages | undefined; readonly testTierShards?: TestTierShards; readonly extraTestJobs?: readonly ExtraTestJob[]; readonly flakeCron: string | undefined; readonly mutationShardCount: number | undefined; readonly setupNix: boolean; readonly handWrittenFiles: readonly string[]; readonly settingLocations?: SettingLocations };
 
 export type CallerInputOverrides = { readonly private?: boolean; readonly hasTestScript?: boolean };
 
@@ -277,8 +278,9 @@ export const callerInputsOf = Effect.fn("callerInputsOf")(function* (root: strin
   const configuredExtra = settings["extraTestJobs"];
   const extraTestJobs = configuredExtra === undefined ? undefined : yield* decodeSetting("extraTestJobs", ExtraTestJobs, configuredExtra, settingLocation(locations, "extraTestJobs"));
   const setupNix = (yield* decodeSetting("setupNix", Schema.UndefinedOr(SetupNix), settings["setupNix"])) ?? false;
+  const handWrittenFiles = (yield* decodeSetting("handWrittenFiles", Schema.UndefinedOr(HandWrittenFiles), settings["handWrittenFiles"], settingLocation(locations, "handWrittenFiles"))) ?? [];
   const hasE2e = (yield* readTestScriptContext(root, held?.name)).present.has("e2e");
-  return { setupNix, settingLocations: locations, publishes: !isPrivate, publishWorkspaces: workspaces.length > 0, needsReleaseChecks, kit: held?.name === KIT_PACKAGE_NAME, publicRepository: visibility === "public", docsBuild: held?.scripts?.["docs:build"] !== undefined, hasE2e, releaseAssets, platformPackages, flakeCron, mutationShardCount, ...(testTierShards === undefined ? {} : { testTierShards }), ...(extraTestJobs === undefined ? {} : { extraTestJobs }) } satisfies CallerInputs;
+  return { setupNix, handWrittenFiles, settingLocations: locations, publishes: !isPrivate, publishWorkspaces: workspaces.length > 0, needsReleaseChecks, kit: held?.name === KIT_PACKAGE_NAME, publicRepository: visibility === "public", docsBuild: held?.scripts?.["docs:build"] !== undefined, hasE2e, releaseAssets, platformPackages, flakeCron, mutationShardCount, ...(testTierShards === undefined ? {} : { testTierShards }), ...(extraTestJobs === undefined ? {} : { extraTestJobs }) } satisfies CallerInputs;
 });
 
 export const readWorkflowFiles = Effect.fn("readWorkflowFiles")(function* (root: string) {

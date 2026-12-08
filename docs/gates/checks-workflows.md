@@ -123,12 +123,31 @@ The set also takes the local actions its workflows use:
 | the `playwright` action under `.github/actions/` | the install of the Playwright browsers and their system packages, written in a site or when a test job installs browsers |
 
 It fails when a workflow or action file of the set is missing or differs by a byte.
-It also fails when a workflow file outside the set appears.
+It also fails when a workflow file outside the set appears, unless `workflows.handWrittenFiles` lists it.
 It also fails when a job calls a workflow of another repository, such as `owner/name/.github/workflows/ci.yml@v1`, and names each such job.
 In a site it also fails when the site workflows miss a name, hold two values of one, or hold one that does not parse.
 It also fails when a test job of `ci.yml` holds an input that does not parse, or holds a name a job cannot take.
 The message names the flags that fix it.
 Each difference names the file, and each changed line names what the file holds and what `checks-workflows` writes.
+
+### Keep a hand-written workflow
+
+Set `workflows.handWrittenFiles` in `checks.config.ts` to keep workflow files the repository writes by hand beside the set:
+
+```ts
+export default defineConfig({
+  workflows: { handWrittenFiles: ["qase.yml"] },
+});
+```
+
+Each entry is a file name under `.github/workflows/` that ends in `.yml` or `.yaml`, such as `qase.yml`.
+`checks-workflows` does not compare a listed file with anything, and `--write` neither rewrites nor deletes it.
+A workflow file outside the set that the list does not name still fails the check.
+A listed file still goes through [checks-plain-steps](checks-plain-steps.md) and [checks-ci-wiring](checks-ci-wiring.md), and a job in it that calls a workflow of another repository still fails the check.
+
+`checks-workflows` refuses the name of any file of the set for the repository, required or optional, such as `ci.yml` or `advisories.yml`, whether or not the file is present.
+So a listed name never replaces a file of the set.
+It also refuses a name listed twice and a name that is not a workflow file name.
 
 ### Set up Nix
 
@@ -427,7 +446,7 @@ checks-workflows --write --pages acme --domain acme.example --production acme/ac
 ```
 
 With `--write` it writes every file of the set and its actions, and rewrites a present optional file to the file the set writes.
-It deletes every other workflow file except a private repository's `pr-text.yml`.
+It deletes every other workflow file except a private repository's `pr-text.yml` and the files `workflows.handWrittenFiles` lists.
 It writes `ci.yml` with the jobs the present `ci.yml` holds, in the shape the kit writes.
 A rewrite of a site keeps the three names its workflows hold.
 A job that calls `site-ci.yml`, `site-main.yml`, `site-production.yml`, `site-preview.yml` or `preview-remove.yml` passes the three names in `with`, and `--write` keeps them as the site names.
@@ -444,8 +463,8 @@ It names the fix.
 | Code | When |
 | --- | --- |
 | 0 | the workflow files are the set, or `--write` wrote it |
-| 1 | `workflows.flakeCron` is set in a site, `workflows.setupNix` is true in a site or a public repository, `workflows.extraTestJobs` takes a reserved job name, holds a setup or test command that is not plain, or has a refused `needs` entry, a file of the set is missing or differs, another workflow file appears, a job calls a workflow of another repository, the site workflows hold none, two values or an unparsable value of a name, a test job of `ci.yml` holds an unparsable input or a name a job cannot take, a caller passes an input the set cannot carry, or `checks.config.ts` sets `workflows.releaseAssets` or `workflows.platformPackages` in a site or a private repository, or `workflows.platformPackages` with a private `package.json` and no public workspace |
-| 2 | `workflows.mutationShardCount` is not an integer from 1 to 256, `workflows.flakeCron` or `workflows.setupNix` does not decode, `--write` meets `workflows.flakeCron` in a site or `workflows.setupNix: true` in a site or a public repository, `workflows.extraTestJobs` does not decode, including a job name listed twice, `--write` meets a reserved extra job name, a setup or test command that is not plain, or a refused `needs` entry, the arguments do not parse, a workflow file or `package.json` cannot be read, a site write lacks one of the three names, holds two values of one, or names one that does not parse, a test job of `ci.yml` holds an unparsable input or a name a job cannot take, a caller passes an input the set cannot carry, `checks.config.ts` sets `workflows.releaseAssets` or `workflows.platformPackages` and `package.json` defines no `release:assets` script, `checks.config.ts` sets `workflows.platformPackages` in the kit or with a private `package.json` and more than one public workspace, or `--write` meets `workflows.releaseAssets` or `workflows.platformPackages` in a site or a private repository, or `workflows.platformPackages` with a private `package.json` and no public workspace |
+| 1 | `workflows.flakeCron` is set in a site, `workflows.setupNix` is true in a site or a public repository, `workflows.extraTestJobs` takes a reserved job name, holds a setup or test command that is not plain, or has a refused `needs` entry, a file of the set is missing or differs, another workflow file appears that `workflows.handWrittenFiles` does not list, `workflows.handWrittenFiles` names a file of the set, required or optional, whether or not it is present, a job calls a workflow of another repository, the site workflows hold none, two values or an unparsable value of a name, a test job of `ci.yml` holds an unparsable input or a name a job cannot take, a caller passes an input the set cannot carry, or `checks.config.ts` sets `workflows.releaseAssets` or `workflows.platformPackages` in a site or a private repository, or `workflows.platformPackages` with a private `package.json` and no public workspace |
+| 2 | `workflows.mutationShardCount` is not an integer from 1 to 256, `workflows.flakeCron` or `workflows.setupNix` does not decode, `workflows.handWrittenFiles` does not decode, including a name listed twice, `--write` meets a `workflows.handWrittenFiles` name of a file of the set, required or optional, whether or not it is present, `--write` meets `workflows.flakeCron` in a site or `workflows.setupNix: true` in a site or a public repository, `workflows.extraTestJobs` does not decode, including a job name listed twice, `--write` meets a reserved extra job name, a setup or test command that is not plain, or a refused `needs` entry, the arguments do not parse, a workflow file or `package.json` cannot be read, a site write lacks one of the three names, holds two values of one, or names one that does not parse, a test job of `ci.yml` holds an unparsable input or a name a job cannot take, a caller passes an input the set cannot carry, `checks.config.ts` sets `workflows.releaseAssets` or `workflows.platformPackages` and `package.json` defines no `release:assets` script, `checks.config.ts` sets `workflows.platformPackages` in the kit or with a private `package.json` and more than one public workspace, or `--write` meets `workflows.releaseAssets` or `workflows.platformPackages` in a site or a private repository, or `workflows.platformPackages` with a private `package.json` and no public workspace |
 
 ## Sample output
 

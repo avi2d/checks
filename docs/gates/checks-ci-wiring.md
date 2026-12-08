@@ -167,6 +167,7 @@ It reads these keys from `checks.config.ts`:
 | `workflows.extraTestJobs` | The extra test jobs in the generated workflow set the gate compares with the held files. |
 | `workflows.setupNix` | The `nix --version` step in the generated unit, e2e, release suite, flake, and whole-tree test jobs of code repositories. |
 | `workflows.flakeCron` | The flake schedule in the generated workflow set and the scheduled flake workflow the gate accepts. |
+| `workflows.handWrittenFiles` | The hand-written workflow files the gate accepts beside the generated workflow set. |
 
 The runner policy reads repository visibility from the GitHub event, not `workflows.repositoryVisibility`.
 It checks that `HEAD:CHANGELOG.md` is a committed file at the repository root when workflows use the release tools.

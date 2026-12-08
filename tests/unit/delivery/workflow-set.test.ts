@@ -8,7 +8,7 @@ import { CHECKOUT, DOWNLOAD, UPLOAD } from "../../../src/delivery/full-set/steps
 import { findStepFaults } from "../../../src/delivery/plain-steps.ts";
 import { remoteCallsOf } from "../../../src/delivery/remote-calls.ts";
 import { callerSetOf } from "../../../src/delivery/site-names.ts";
-import { byHandSet, differencesOf, requiredSet, type WorkflowFile } from "../../../src/delivery/workflow-set.ts";
+import { byHandSet, differencesOf, requiredSet, type KeptFiles, type WorkflowFile } from "../../../src/delivery/workflow-set.ts";
 import { EXPRESSION, evaluated, jobRuns, truthy, type Plain } from "../../lib/workflow-expressions.ts";
 import { isRecord } from "../../../src/delivery/workflow-references.ts";
 import type { CallerSet } from "../../../src/delivery/site-names.ts";
@@ -35,6 +35,9 @@ const EVERY_OPTION: CallerSet = {
 };
 
 const PACKAGED: CallerSet = { ...EVERY_OPTION, options: { ...EVERY_OPTION.options, releaseAssets: false, platformPackages: { binary: "acme", platforms: ["darwin-arm64", "linux-x64"] } } };
+
+const PROJECT: KeptFiles = { kit: false, handWrittenFiles: [] };
+const KIT: KeptFiles = { kit: true, handWrittenFiles: [] };
 
 const FIXTURES = new URL("../../fixtures/workflows/", import.meta.url);
 
@@ -64,7 +67,7 @@ const stepsOf = (job: Record<string, unknown>): readonly Record<string, unknown>
 const withFile = (set: CallerSet, name: string, text: string): readonly WorkflowFile[] => requiredSet(set, false).map((file) => (file.name === name ? { name, text } : file));
 
 const changed = (set: CallerSet, name: string, text: string): readonly (readonly string[])[] =>
-  differencesOf(set, withFile(set, name, text), false).map(({ kind, name: file }) => [kind, file]);
+  differencesOf(set, withFile(set, name, text), PROJECT).map(({ kind, name: file }) => [kind, file]);
 
 test("both workflow sets require mutation and the whole-tree run", () => {
   expect(requiredSet(CODE, false).map(({ name }) => name)).toEqual(["ci.yml", "pr-title.yml", "main.yml", "release.yml", "mutation.yml", "whole-tree-run.yml"]);
@@ -82,8 +85,8 @@ test("mutation is never both required and optional, and stays optional only in t
   const kit = requiredSet(CODE, true);
   expect(kit.map(({ name }) => name)).not.toContain("mutation.yml");
   expect(kit.map(({ name }) => name)).not.toContain("whole-tree-run.yml");
-  expect(differencesOf(CODE, kit, true)).toEqual([]);
-  expect(differencesOf(CODE, [...kit, { name: "mutation.yml", text: MUTATION_WORKFLOW }], true)).toEqual([]);
+  expect(differencesOf(CODE, kit, KIT)).toEqual([]);
+  expect(differencesOf(CODE, [...kit, { name: "mutation.yml", text: MUTATION_WORKFLOW }], KIT)).toEqual([]);
 });
 
 test("whole-tree tests install site and carried browsers before testing, without calling an absent action", () => {
@@ -183,11 +186,11 @@ test("body-only edits neither run nor cancel title checks, while title edits and
 
 test("an absent optional file is no difference, but a modified mutation workflow fails in either set", () => {
   const required = requiredSet(CODE, false);
-  expect(differencesOf(CODE, required, false)).toEqual([]);
+  expect(differencesOf(CODE, required, PROJECT)).toEqual([]);
   expect(byHandSet(SITE, false).map(({ name }) => name)).toEqual(["advisories.yml"]);
   const handRolled = { name: "mutation.yml", text: "name: mutation\non:\n  workflow_dispatch:\n" };
-  expect(differencesOf(CODE, [...required, handRolled], false).map(({ kind, name }) => [kind, name])).toEqual([["differs", "mutation.yml"]]);
-  expect(differencesOf(SITE, [...requiredSet(SITE, false), handRolled], false).map(({ kind, name }) => [kind, name])).toEqual([["differs", "mutation.yml"]]);
+  expect(differencesOf(CODE, [...required, handRolled], PROJECT).map(({ kind, name }) => [kind, name])).toEqual([["differs", "mutation.yml"]]);
+  expect(differencesOf(SITE, [...requiredSet(SITE, false), handRolled], PROJECT).map(({ kind, name }) => [kind, name])).toEqual([["differs", "mutation.yml"]]);
   expect(textOf(CODE, "mutation.yml")).toBe(MUTATION_WORKFLOW);
 });
 
@@ -267,7 +270,7 @@ test("a set written with every option reads back as the same set, so a check rig
     const held = files.map(({ name, text }) => ({ path: ".github/workflows/" + name, document: Bun.YAML.parse(text), text }));
     const reread = Effect.runSync(callerSetOf(held, {}, "checks-workflows --write", set.options.fullTest, false, set.options.checkRelease, set.options.publicRepository, false, undefined, set.options.releaseAssets, set.options.platformPackages, undefined, undefined, set.options.flakeCron));
     expect(reread).toEqual(set);
-    expect(differencesOf(reread, files, false)).toEqual([]);
+    expect(differencesOf(reread, files, PROJECT)).toEqual([]);
   }
 });
 
