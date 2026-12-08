@@ -4,6 +4,7 @@ import { Console, Effect } from "effect";
 import { runExitMain, UNDECIDED } from "../../core/main.ts";
 import { cacheRoot } from "../../dependencies/cache-root.ts";
 import { pinnedGitleaks } from "../gitleaks.ts";
+import { main as acquisition } from "./acquisition.ts";
 import { main as changes } from "./changes.ts";
 import { main as commitStatus } from "./commit-status.ts";
 import { main as draftHold } from "./draft-hold.ts";
@@ -28,6 +29,7 @@ import { main as test } from "./test.ts";
 import { main as wholeTree } from "./whole-tree.ts";
 
 const COMMANDS = {
+  acquisition: () => acquisition,
   changes: () => changes,
   "commit-status": () => commitStatus,
   "draft-hold": () => draftHold,

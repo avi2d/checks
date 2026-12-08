@@ -4,7 +4,8 @@ import { HandWrittenFiles } from "../core/hand-written-files.ts";
 import { KIT_PACKAGE_NAME } from "../core/test-script.ts";
 import { decodeMutationShardCount, decodeSetting, ExtraTestJobs, loadSettings, PlatformPackages, ReleaseAssets, RepositoryVisibility, SetupNix, TestTierShards, SETTINGS_FILE, settingLocation, type SettingLocations, type ExtraTestJob } from "../core/settings.ts";
 import { callerOptionsOf, RELEASE_ASSETS_SCRIPT, type CallerOptions } from "./caller-options.ts";
-import { ciJobsOf, extraTestJobFault, extraTestNeedsFault, testTierOf, type CiJobs } from "./ci-jobs.ts";
+import { retryJobOf } from "./retry-jobs.ts";
+import { ciJobsOf, extraTestJobFault, extraTestNeedsFault, retryNameClash, testTierOf, type CiJobs } from "./ci-jobs.ts";
 import { WorkspacePatterns, publicWorkspacesOf } from "./workspace-packages.ts";
 import { readTestScriptContext } from "./test-scripts.ts";
 import { calledFileOf, isRecord, workflowJobs, type Workflow } from "./workflow-references.ts";
@@ -164,6 +165,15 @@ const needsFaultOf = (extraTestJobs: readonly ExtraTestJob[] | undefined, ci: Ci
   return (extraTestJobs ?? []).map((job) => extraTestNeedsFault(job, extraTestJobs ?? [], supported, settingLocation(locations, "extraTestJobs"))).find((fault) => fault !== undefined);
 };
 
+function retryNameFaultOf(ci: CiJobs, extraTestJobs: readonly ExtraTestJob[] | undefined, locations: SettingLocations): string | undefined {
+  const extraNames = (extraTestJobs ?? []).map(({ name }) => name);
+  const repeated = retryNameClash([...ci.tests.map(({ name }) => name), ...extraNames]);
+  if (repeated === undefined) return undefined;
+  const taken = retryJobOf(repeated);
+  const at = extraNames.includes(taken) ? `${SETTINGS_FILE} ${settingLocation(locations, "extraTestJobs")} job ${taken}` : `${WORKFLOWS}/ci.yml holds test job ${taken}, which`;
+  return `${at} takes the name of the job that runs ${repeated} again after GitHub cancels it before a runner takes it, so rename it`;
+}
+
 export const callerSetOf = Effect.fn("callerSetOf")(function* (workflows: readonly Workflow[], flags: SiteNameFlags, rerun: string, publishes: boolean, publishWorkspaces: boolean, needsReleaseChecks: boolean, publicRepository: boolean, docsBuild?: boolean, hasE2e?: boolean, releaseAssets?: boolean, platformPackages?: PlatformPackages, testTierShards?: TestTierShards, extraTestJobs?: readonly ExtraTestJob[], flakeCron?: string, mutationShardCount?: number, { setupNix = false, settingLocations: locations = {} }: Partial<Pick<CallerInputs, "setupNix" | "settingLocations">> = {}) {
   const buildDocs = docsBuild === true;
   const attachAssets = releaseAssets === true;
@@ -183,6 +193,8 @@ export const callerSetOf = Effect.fn("callerSetOf")(function* (workflows: readon
   const ci = yield* heldCiJobs(site ? "site" : "code", workflows, publicRepository, buildDocs, hasE2e, (extraTestJobs ?? []).map(({ name }) => name));
   const needsFault = needsFaultOf(extraTestJobs, ci, buildDocs, locations);
   if (needsFault !== undefined) return yield* new CallerSetFault({ message: needsFault });
+  const retryFault = retryNameFaultOf(ci, extraTestJobs, locations);
+  if (retryFault !== undefined) return yield* new CallerSetFault({ message: retryFault });
   const shardsFault = testTierShardsFault(ci, testTierShards, locations);
   if (shardsFault !== undefined) return yield* new CallerSetFault({ message: shardsFault });
   const settled = { ...(mutationShardCount === undefined ? {} : { mutationShardCount }), ...(testTierShards === undefined ? {} : { testTierShards }), ...(extraTestJobs === undefined || extraTestJobs.length === 0 ? {} : { extraTestJobs }) };

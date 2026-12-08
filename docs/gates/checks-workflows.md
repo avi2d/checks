@@ -363,6 +363,8 @@ An unsupported dependency is a name that is no job of the set, the job itself, `
 | `site` | in a site, after `changes`, and builds the site, deploys the preview and uploads the build as `site-dist` |
 | `docs` | when `package.json` defines `docs:build`, after `changes`, and runs that script |
 | each test job | after `changes`, or after `site` when it reads the build, and runs its one command in the step whose id is `test` |
+| `acquisition` | after the test jobs, when one of them was cancelled and the run was not, and names the jobs to run again, as [Lost runners](#lost-runners) says |
+| `<job>-retry` | after `acquisition`, once for each test job, and runs that job again only when `acquisition` names it |
 | `checks` | always, after every other job, and fails unless each one passed or skipped as allowed |
 
 Branch protection reads the gate job as `checks`.
@@ -392,7 +394,7 @@ For example, a private repository can use `runs-on: [self-hosted, macOS, ARM64]`
 A single all-tier `test` or `unit` job using `bunx checks-test --pr` or `bun run test --pr` becomes separate tier jobs.
 The split keeps a `--parallel` argument and moves the browser setup to `e2e`.
 In a site, a test job that needs `site` reads the build.
-`changes`, `static`, `site` in a site and `checks` are always there.
+`changes`, `static`, `site` in a site, `acquisition` and `checks` are always there.
 Every other line of the file is the shape the kit writes: the order of the jobs, `needs`, `if`, the pins and the permissions.
 A `ci.yml` with a step that runs `bunx checks-ci secrets-pack` keeps that step in `static`, which unpacks the `CHECKS_SECRETS_PACK` secret before lint.
 
@@ -431,6 +433,17 @@ The default test runner follows the setting even when a previous `ci.yml` holds 
 
 To add a test job, copy the `unit` job of `ci.yml` under a new name, change the `run` of its step with id `test`, then run `checks-workflows --write`.
 A test job that needs its own environment or setup steps goes in [`workflows.extraTestJobs`](#add-a-test-job-with-its-own-setup) instead.
+
+### Lost runners
+
+GitHub cancels a job when no hosted runner takes it, as when `macos-latest` has no capacity.
+Then the job has no runner, no steps, and the annotation `The job was not acquired by Runner of type hosted even after multiple attempts`.
+The `acquisition` job finds such a test job with [`checks-ci acquisition`](checks-ci.md), and its `<job>-retry` job runs it once more in the same run, on the same commit and runner labels.
+A job that skipped because a job it waits for lost its runner runs again too, after that job's retry passes.
+A sharded job runs again only the shards that lost their runner.
+The `checks` job counts a passing retry in place of the job it repeats.
+A failed test, a job cancelled after a runner took it, a failed retry and a run cancelled by a newer push stay red.
+A test job named `<job>-retry` beside a test job named `<job>` is refused.
 
 ## What it reads
 

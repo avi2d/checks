@@ -394,14 +394,14 @@ const gateSkips = (set: CallerSet): string => {
 
 test("the site ci.yml runs the browser job on the preview build and gates every job with always(), so a gate that skips on a failure or a browser job that does not wait for the build fails here", () => {
   const jobs = ciJobs(SITE);
-  expect(Object.keys(jobs)).toEqual(["changes", "static", "site", "unit", "e2e", "browser", "checks"]);
+  expect(Object.keys(jobs)).toEqual(["changes", "static", "site", "unit", "e2e", "browser", "acquisition", "unit-retry", "e2e-retry", "browser-retry", "checks"]);
   expect(jobs).toMatchObject({
     static: { needs: "changes" },
     site: { needs: "changes" },
     unit: { needs: "changes" },
     browser: { needs: "site", if: "needs.site.outputs.browser != 'false'" },
     e2e: { needs: "changes" },
-    checks: { needs: ["changes", "static", "site", "unit", "e2e", "browser"] },
+    checks: { needs: ["changes", "static", "site", "unit", "e2e", "browser", "acquisition", "unit-retry", "e2e-retry", "browser-retry"] },
   });
   expect(jobs["changes"]).not.toHaveProperty("if");
   const siteGateIf = jobs["checks"]?.["if"];
@@ -412,12 +412,12 @@ test("the site ci.yml runs the browser job on the preview build and gates every 
 
 test("the code ci.yml runs tiered test steps without Playwright, so an untiered or browser-installing step fails here", () => {
   const jobs = ciJobs(CODE);
-  expect(Object.keys(jobs)).toEqual(["changes", "static", "unit", "e2e", "checks"]);
+  expect(Object.keys(jobs)).toEqual(["changes", "static", "unit", "e2e", "acquisition", "unit-retry", "e2e-retry", "checks"]);
   expect(jobs).toMatchObject({
     static: { needs: "changes" },
     unit: { needs: "changes", "runs-on": EXPRESSION + "{{ vars.CI_RUNS_ON || 'ubuntu-latest' }}" },
     e2e: { needs: "changes" },
-    checks: { needs: ["changes", "static", "unit", "e2e"] },
+    checks: { needs: ["changes", "static", "unit", "e2e", "acquisition", "unit-retry", "e2e-retry"] },
   });
   const codeGateIf = jobs["checks"]?.["if"];
   expect(typeof codeGateIf === "string" && truthy(evaluated(codeGateIf, {}))).toBe(true);
@@ -558,7 +558,7 @@ test("a write keeps a test job added to ci.yml with its command, browsers and ru
   const set = setOfCi(withE2e("e2e"));
   expect(set.ci.tests.map(({ name }) => name)).toEqual(["unit", "e2e"]);
   const jobs = ciJobs(set);
-  expect(Object.keys(jobs)).toEqual(["changes", "static", "unit", "e2e", "checks"]);
+  expect(Object.keys(jobs)).toEqual(["changes", "static", "unit", "e2e", "acquisition", "unit-retry", "e2e-retry", "checks"]);
   expect(jobs["e2e"]).toMatchObject({ needs: "changes", "runs-on": "macos-latest" });
   const keptIf = jobs["e2e"]?.["if"];
   const keptOutputs = { release: "false", "docs-only": "false", "tests-only": "false" };
@@ -566,7 +566,7 @@ test("a write keeps a test job added to ci.yml with its command, browsers and ru
   expect(typeof keptIf === "string" && truthy(evaluated(keptIf, { needs: { changes: { outputs: { ...keptOutputs, release: "true" } } } }))).toBe(false);
   expect(stepsOf(jobs["e2e"] ?? {})).toContainEqual({ uses: "./.github/actions/playwright", with: { browsers: "chromium webkit" } });
   expect(stepsOf(jobs["e2e"] ?? {})).toContainEqual({ id: "test", run: "bun run test:e2e" });
-  expect(jobs["checks"]).toMatchObject({ needs: ["changes", "static", "unit", "e2e"] });
+  expect(jobs["checks"]).toMatchObject({ needs: ["changes", "static", "unit", "e2e", "acquisition", "unit-retry", "e2e-retry"] });
   const text = textOf(set, "ci.yml");
   expect(textOf(setOfCi(Bun.YAML.parse(text)), "ci.yml")).toBe(text);
 });

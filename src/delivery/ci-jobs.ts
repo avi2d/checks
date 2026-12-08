@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 import { RELEASE_BRANCH_PREFIX } from "../core/release-names.ts";
 import { settingPath, SETTINGS_FILE, type ExtraTestJob } from "../core/settings.ts";
 import { runFaults } from "./plain-steps.ts";
+import { ACQUISITION_JOB, retryJobOf } from "./retry-jobs.ts";
 import { calledFileOf, isRecord, workflowJobs, type Workflow } from "./workflow-references.ts";
 
 export type RepositoryKind = "code" | "site";
@@ -35,7 +36,7 @@ export type TestJob = {
 
 export type CiJobs = { readonly tests: readonly TestJob[] };
 
-const FIXED_JOBS = ["changes", "static", "site", "checks"] as const;
+const FIXED_JOBS = ["changes", "static", "site", ACQUISITION_JOB, "checks"] as const;
 
 const isFixed = (name: string, docsBuild: boolean): boolean =>
   (FIXED_JOBS as readonly string[]).includes(name) || (docsBuild && name === "docs");
@@ -225,9 +226,17 @@ const holdsTestStep = (job: Readonly<Record<string, unknown>>): boolean => {
   return Array.isArray(steps) && steps.some((step) => isRecord(step) && step["id"] === TEST_STEP);
 };
 
+// The written set repeats each test job as a retry that waits for the acquisition job, and the job it repeats is its record.
+const isRetry = (job: Readonly<Record<string, unknown>>): boolean => {
+  const needs = job["needs"];
+  return Array.isArray(needs) && needs.includes(ACQUISITION_JOB);
+};
+
+export const retryNameClash = (names: readonly string[]): string | undefined => names.find((name) => names.includes(retryJobOf(name)));
+
 // A written ci.yml marks each test job by the step whose id is test.
 const fullCiJobsOf = Effect.fn("fullCiJobsOf")(function* (kind: RepositoryKind, ci: Workflow, runsOn: string, docsBuild: boolean, hasE2e: boolean, declared: readonly string[]) {
-  const held = workflowJobs(ci).filter(([name, job]) => holdsTestStep(job) && !declared.includes(name));
+  const held = workflowJobs(ci).filter(([name, job]) => holdsTestStep(job) && !isRetry(job) && !declared.includes(name));
   if (held.length === 0) return defaultJobs(kind, runsOn, hasE2e);
   return yield* splitLegacyJobs(ci.path, { tests: yield* Effect.forEach(held, ([name, job]) => fullTestJobOf(kind, ci.path, name, job, runsOn, docsBuild)) }, hasE2e);
 });

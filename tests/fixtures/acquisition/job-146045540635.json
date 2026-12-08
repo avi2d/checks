@@ -1,0 +1,14 @@
+{
+  "id": 146045540635,
+  "run_id": 47637565579,
+  "run_attempt": 1,
+  "name": "qase",
+  "status": "completed",
+  "conclusion": "cancelled",
+  "runner_id": null,
+  "runner_name": null,
+  "labels": [
+    "ubuntu-latest"
+  ],
+  "steps": []
+}

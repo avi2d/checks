@@ -52,7 +52,7 @@ test("a written code workflow set still refuses a missing or untracked changelog
   expect(await parsed(repo, "ci.yml")).toMatchObject({
     on: { pull_request: { types: ["opened", "synchronize", "reopened", "ready_for_review"] }, workflow_dispatch: null },
     concurrency: { "cancel-in-progress": true },
-    jobs: { static: { needs: "changes" }, unit: { needs: "changes" }, checks: { needs: ["changes", "static", "unit"] } },
+    jobs: { static: { needs: "changes" }, unit: { needs: "changes" }, checks: { needs: ["changes", "static", "unit", "acquisition", "unit-retry"] } },
   });
   expect(await parsed(repo, "pr-title.yml")).toMatchObject({ on: { pull_request: { types: ["opened", "synchronize", "reopened", "edited"] } } });
   expect(await parsed(repo, "main.yml")).toMatchObject({ on: { push: { branches: ["main"] } } });
@@ -89,7 +89,7 @@ test("a legacy all-tier test job splits into gated unit and e2e jobs without ins
   expect(jobs).toMatchObject({
     unit: { steps: expect.arrayContaining([{ id: "test", run: "bun run test --pr --parallel=6 --tier=unit" }]) },
     e2e: { steps: expect.arrayContaining([{ uses: "./.github/actions/playwright", with: { browsers: "chromium webkit" } }, { id: "test", run: "bun run test --pr --parallel=6 --tier=e2e" }]) },
-    checks: { needs: ["changes", "static", "unit", "e2e"] },
+    checks: { needs: ["changes", "static", "unit", "e2e", "acquisition", "unit-retry", "e2e-retry"] },
   });
   expect(jobs).not.toHaveProperty("test");
   const usesPlaywright = unitSteps.some((step) => isRecord(step) && step["uses"] === "./.github/actions/playwright");
@@ -102,12 +102,12 @@ test("a repository without e2e test files gets no e2e job or Playwright action",
   expect((await workflows(repo, ["--write"])).exitCode).toBe(0);
   const jobs = jobsOf(await parsed(repo, "ci.yml"), "ci.yml");
   expect(jobs).not.toHaveProperty("e2e");
-  expect(jobs).toMatchObject({ checks: { needs: ["changes", "static", "unit"] } });
+  expect(jobs).toMatchObject({ checks: { needs: ["changes", "static", "unit", "acquisition", "unit-retry"] } });
   expect(await readdir(join(repo.dir, ".github", "actions"))).not.toContain("playwright");
   await repo.write({ "tests/e2e/one.test.ts": "export {};\n" });
   expect((await workflows(repo, ["--write"])).exitCode).toBe(0);
   const withE2e = jobsOf(await parsed(repo, "ci.yml"), "ci.yml");
-  expect(withE2e).toMatchObject({ e2e: { needs: "changes" }, checks: { needs: ["changes", "static", "unit", "e2e"] } });
+  expect(withE2e).toMatchObject({ e2e: { needs: "changes" }, checks: { needs: ["changes", "static", "unit", "e2e", "acquisition", "unit-retry", "e2e-retry"] } });
 }, 30_000);
 test("a project with docs:build loses its docs-only pull request build, or a project without it gets a docs job", async () => {
   const scripts = { lint: "oxlint", build: "tsc", typecheck: "tsc --noEmit", test: "bun test" };
@@ -117,7 +117,7 @@ test("a project with docs:build loses its docs-only pull request build, or a pro
   expect(await parsed(repo, "ci.yml")).toMatchObject({
     jobs: {
       docs: { needs: "changes", if: "needs.changes.outputs.release != 'true'", steps: expect.arrayContaining([{ run: "bun run docs:build" }]) },
-      checks: { needs: ["changes", "static", "docs", "unit"] },
+      checks: { needs: ["changes", "static", "docs", "unit", "acquisition", "unit-retry"] },
     },
   });
   expect((await workflows(repo)).exitCode).toBe(0);
@@ -136,7 +136,7 @@ test("a generated e2e job kept after the last e2e test is deleted is rejected", 
   expect((await workflows(repo, ["--write"])).exitCode).toBe(0);
   const jobs = jobsOf(await parsed(repo, "ci.yml"), "ci.yml");
   expect(jobs).not.toHaveProperty("e2e");
-  expect(jobs).toMatchObject({ checks: { needs: ["changes", "static", "unit"] } });
+  expect(jobs).toMatchObject({ checks: { needs: ["changes", "static", "unit", "acquisition", "unit-retry"] } });
   expect((await workflows(repo)).exitCode).toBe(0);
 }, 30_000);
 
@@ -165,7 +165,7 @@ test("a first site write takes the three names as flags, writes them into the wo
   });
   expect(await parsed(repo, "ci.yml")).toMatchObject({
     env: { SITE_PAGES: SITE.pages },
-    jobs: { site: { needs: "changes" }, browser: { needs: "site" }, checks: { needs: ["changes", "static", "site", "unit", "browser"] } },
+    jobs: { site: { needs: "changes" }, browser: { needs: "site" }, checks: { needs: ["changes", "static", "site", "unit", "browser", "acquisition", "unit-retry", "browser-retry"] } },
   });
   expect(await parsed(repo, "preview-close.yml")).toMatchObject({ on: { pull_request: { types: ["closed"] } } });
   expect(await parsed(repo, "production.yml")).toMatchObject({
@@ -369,7 +369,7 @@ test("a test job a person adds to the written ci.yml is refused until --write, w
   expect(await parsed(repo, "ci.yml")).toMatchObject({
     jobs: {
       e2e: { needs: "changes", "runs-on": "ubuntu-latest", steps: expect.arrayContaining([{ id: "test", run: "bun run test:e2e" }]) },
-      checks: { needs: ["changes", "static", "unit", "e2e"] },
+      checks: { needs: ["changes", "static", "unit", "e2e", "acquisition", "unit-retry", "e2e-retry"] },
     },
   });
   expect(await workflows(repo)).toEqual({ exitCode: 0, text: "workflows: .github/workflows holds the code set checks-workflows writes\n" });

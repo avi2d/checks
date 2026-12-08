@@ -1,0 +1,10 @@
+[
+  {
+    "annotation_level": "failure",
+    "message": "Process completed with exit code 1."
+  },
+  {
+    "annotation_level": "failure",
+    "message": "Expected to not contain: \"fixture-do-not-show\"\nReceived: \"Files Beat status Dispatch Design system Refresh Could not read local Orc settings orc app settings --json exited 1: fixture-do-not-show\"\n\n      at <anonymous> (/home/runner/work/orc/orc/tests/unit/herdr-app/settings.test.ts:465:22)"
+  }
+]

@@ -52,7 +52,7 @@ test("a declared extra test job is written with its env, setup and command, and 
         env: SANDBOX.env,
         steps: expect.arrayContaining([{ run: "npm install --global acme-sandbox@1.2.3" }, { id: "test", run: "bunx checks-test --tier=live" }]),
       },
-      checks: { needs: ["changes", "static", "unit", "e2e", "sandbox"] },
+      checks: { needs: ["changes", "static", "unit", "e2e", "sandbox", "acquisition", "unit-retry", "e2e-retry", "sandbox-retry"] },
     },
   });
   const reread = await ran($`bun ${WORKFLOWS}`.cwd(repo.dir).env(env));
@@ -107,7 +107,7 @@ test.each([
   }
 });
 
-test.each(["checks", "changes", "static", "site", "docs", "unit", "e2e", "browser"])("an extra test job named %s is refused instead of replacing the written job", async (name) => {
+test.each(["checks", "changes", "static", "site", "docs", "unit", "e2e", "browser", "acquisition"])("an extra test job named %s is refused instead of replacing the written job", async (name) => {
   const repo = await repoWith(configWith([{ ...SANDBOX, name }]));
   const result = await ran($`bun ${WORKFLOWS}`.cwd(repo.dir).env(withoutPullRequestEvent()));
   expect(result.exitCode).toBe(1);

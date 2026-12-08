@@ -1,5 +1,6 @@
 import { type ExtraTestJob } from "../../core/settings.ts";
 import { type CallerSet } from "../site-names.ts";
+import { ACQUISITION_JOB, retryableWord, retryJobOf, shardsOutputOf } from "../retry-jobs.ts";
 import { type TestJob, TEST_STEP, PLAYWRIGHT_USES, RELEASE_RUN, SITE_BUILD, RELEASE_TEST_RUN, isBrowserWalk, runnerOf, testTierOf } from "../ci-jobs.ts";
 import { CACHE, UPLOAD, DOWNLOAD, WRANGLER_VERSION, type Step, type Job, type Workflow, expression, scalar, HEAD, TOKEN, checkout, SETUP, ciCommand, DRAFT_HOLD, keepArtifacts, claudeInstall, nixVersionCheck, node26, cloudflare, CLOUDFLARE_SET, ASTRO_QUIET, PREVIEW_PROJECT, PREVIEW_MARKER, siteEnv } from "./steps.ts";
 
@@ -155,15 +156,37 @@ const testStep = (set: CallerSet, test: TestJob): Step => {
     : { id: TEST_STEP, run: scalar(test.run + (shard === undefined ? "" : ` --shard=${shard}`)) };
 };
 
-function testJob(set: CallerSet, test: TestJob, claudeVersion: string | undefined, kit: boolean): Job {
-  const hold = holds(set, test);
+type TestRun = {
+  readonly job: Job;
+  readonly needs: readonly string[];
+  readonly condition: string | undefined;
+  readonly afterFailure: boolean;
+  readonly shards: number | undefined;
+};
+
+const shardCountOf = (set: CallerSet, test: TestJob): number | undefined => {
   const tier = testTierOf(test.run);
   const count = tier === undefined ? undefined : set.testTierShards?.[tier];
+  return count === 1 ? undefined : count;
+};
+
+const testCondition = (set: CallerSet, test: TestJob): string | undefined =>
+  isBrowserWalk(test) ? "needs.site.outputs.browser != 'false'" : test.readsBuild ? undefined : notReleased(set) + " && " + NOT_DOCS_ONLY;
+
+function testJob(set: CallerSet, test: TestJob, claudeVersion: string | undefined, kit: boolean): TestRun {
+  const condition = testCondition(set, test);
+  const needs = test.readsBuild ? "site" : "changes";
+  const shards = shardCountOf(set, test);
+  return { job: testJobOf(set, test, claudeVersion, kit, needs, condition, shards), needs: [needs], condition, afterFailure: false, shards };
+}
+
+function testJobOf(set: CallerSet, test: TestJob, claudeVersion: string | undefined, kit: boolean, needs: string, condition: string | undefined, count: number | undefined): Job {
+  const hold = holds(set, test);
   return {
     id: test.name,
-    ...(count === undefined || count === 1 ? {} : { matrix: ["shard", "[" + Array.from({ length: count }, (_, index) => index + 1).join(", ") + "]"] as const, failFast: false as const }),
-    ...(test.readsBuild ? { needs: "site" } : { needs: "changes", if: notReleased(set) + " && " + NOT_DOCS_ONLY }),
-    ...(isBrowserWalk(test) ? { if: "needs.site.outputs.browser != 'false'" } : {}),
+    ...(count === undefined ? {} : { matrix: ["shard", "[" + Array.from({ length: count }, (_, index) => index + 1).join(", ") + "]"] as const, failFast: false as const }),
+    needs,
+    ...(condition === undefined ? {} : { if: condition }),
     runsOn: typeof test.runsOn === "string" ? scalar(test.runsOn) : JSON.stringify(test.runsOn),
     timeout: 30,
     permissions: holdPermissions(hold),
@@ -192,10 +215,14 @@ function testJob(set: CallerSet, test: TestJob, claudeVersion: string | undefine
   };
 }
 
-function extraTestJob(set: CallerSet, job: ExtraTestJob): Job {
-  const hold = holds(set);
+function extraTestJob(set: CallerSet, job: ExtraTestJob): TestRun {
   const waits = [...new Set(["changes", ...(job.needs ?? [])])];
   const condition = notReleased(set) + " && " + NOT_DOCS_ONLY;
+  return { job: extraTestJobOf(set, job, waits, condition), needs: waits, condition, afterFailure: job.runAfterFailure === true, shards: undefined };
+}
+
+function extraTestJobOf(set: CallerSet, job: ExtraTestJob, waits: readonly string[], condition: string): Job {
+  const hold = holds(set);
   return {
     id: job.name,
     needs: waits.length === 1 ? "changes" : "[" + waits.join(", ") + "]",
@@ -234,13 +261,55 @@ function skipsOf(set: CallerSet): string {
   return expression([...chosen, "''"].join(" || "));
 }
 
+const acquisitionNeed = (output: string): string => "needs." + ACQUISITION_JOB + ".outputs." + output;
+
+// A run cancelled as a whole, such as by a newer push, runs nothing again.
+function acquisitionJob(set: CallerSet, runs: readonly TestRun[]): Job {
+  const names = runs.map(({ job }) => job.id);
+  const sharded = runs.flatMap(({ job, shards }) => (shards === undefined ? [] : [job.id]));
+  const word = ({ job, needs, shards }: TestRun): string => retryableWord({ name: job.id, shards, waits: needs.filter((need) => names.includes(need)) });
+  return {
+    id: ACQUISITION_JOB,
+    needs: "[" + names.join(", ") + "]",
+    if: expression("!cancelled() && contains(needs.*.result, 'cancelled')"),
+    runsOn: runnerOf(set.options.publicRepository),
+    timeout: 5,
+    permissions: ["contents: read", "actions: read", "checks: read"],
+    outputs: [["retry", expression("steps.plan.outputs.retry || '[]'")], ...sharded.map((name) => [shardsOutputOf(name), expression("steps.plan.outputs." + shardsOutputOf(name) + " || '[]'")] as const)],
+    steps: [
+      checkout({ ref: HEAD }),
+      SETUP,
+      ciCommand("acquisition", { id: "plan", name: "name the jobs GitHub cancelled before a runner took them" }, [TOKEN, ["JOBS", scalar(runs.map(word).join(" "))]]),
+    ],
+  };
+}
+
+// Only a sharded job holds a matrix, so the spread job carries none the retry must drop.
+function retryJob({ job, needs, condition, afterFailure, shards }: TestRun, names: readonly string[]): Job {
+  const waited = needs.filter((need) => names.includes(need)).map(retryJobOf);
+  const terms = [
+    "!cancelled()",
+    "contains(" + acquisitionNeed("retry") + ", '\"" + job.id + "\"')",
+    ...(condition === undefined ? [] : ["(" + condition + ")"]),
+    ...(afterFailure ? [] : waited.map((retry) => "needs." + retry + ".result != 'failure' && needs." + retry + ".result != 'cancelled'")),
+  ];
+  return {
+    ...job,
+    id: retryJobOf(job.id),
+    ...(shards === undefined ? {} : { matrix: ["shard", expression("fromJSON(" + acquisitionNeed(shardsOutputOf(job.id)) + ")")] as const, failFast: false as const }),
+    needs: "[" + [ACQUISITION_JOB, ...needs, ...waited].join(", ") + "]",
+    if: expression(terms.join(" && ")),
+  };
+}
+
 const DISPATCHED = "always() && github.event_name == 'workflow_dispatch'";
 
 const dispatchedStatus = (name: string, outcome: string, context: string): Step =>
   ciCommand("commit-status", { if: DISPATCHED, name }, [TOKEN, ["JOB_STATUS", expression(outcome)], ["CONTEXT", context], ["ATTEMPTS", '"5"']]);
 
 function gateJob(set: CallerSet): Job {
-  const needed = ["changes", "static", ...(set.kind === "site" ? ["site"] : []), ...(set.options.docsBuild ? ["docs"] : []), ...testNamesOf(set)];
+  const tests = testNamesOf(set);
+  const needed = ["changes", "static", ...(set.kind === "site" ? ["site"] : []), ...(set.options.docsBuild ? ["docs"] : []), ...tests, ACQUISITION_JOB, ...tests.map(retryJobOf)];
   return {
     id: "checks",
     needs: "[" + needed.join(", ") + "]",
@@ -254,6 +323,7 @@ function gateJob(set: CallerSet): Job {
       ciCommand("require-success", { name: "require every result to be success" }, [
         ["RESULTS", expression("toJSON(needs)")],
         ["SKIPS", skipsOf(set)],
+        ["RETRIES", scalar(tests.join(" "))],
       ]),
       {
         ...dispatchedStatus("report the gate on the dispatched commit", "job.status", "checks"),
@@ -269,7 +339,9 @@ const CI_EVENTS = ["pull_request:", "  types: [opened, synchronize, reopened, re
 export const BY_HAND = ["workflow_dispatch:"];
 
 export function ciWorkflow(set: CallerSet, kit: boolean): Workflow {
-  const tests = [...set.ci.tests.map((test) => testJob(set, test, set.options.claudeVersion, kit)), ...(set.extraTestJobs ?? []).map((job) => extraTestJob(set, job))];
+  const runs = [...set.ci.tests.map((test) => testJob(set, test, set.options.claudeVersion, kit)), ...(set.extraTestJobs ?? []).map((job) => extraTestJob(set, job))];
+  const names = runs.map(({ job }) => job.id);
+  const tests = [...runs.map(({ job }) => job), acquisitionJob(set, runs), ...runs.map((run) => retryJob(run, names))];
   return {
     name: "ci",
     on: CI_EVENTS,

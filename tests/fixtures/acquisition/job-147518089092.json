@@ -1,0 +1,14 @@
+{
+  "id": 147518089092,
+  "run_id": 48077898917,
+  "run_attempt": 1,
+  "name": "compiled-macos",
+  "status": "completed",
+  "conclusion": "cancelled",
+  "runner_id": 0,
+  "runner_name": "",
+  "labels": [
+    "macos-latest"
+  ],
+  "steps": []
+}

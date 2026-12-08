@@ -139,8 +139,97 @@ jobs:
           path: artifacts/
           if-no-files-found: ignore
 
+  acquisition:
+    needs: [unit, e2e]
+    if: ${{ !cancelled() && contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      retry: ${{ steps.plan.outputs.retry || '[]' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - id: plan
+        name: name the jobs GitHub cancelled before a runner took them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOBS: unit e2e
+        run: bunx checks-ci acquisition
+
+  unit-retry:
+    needs: [acquisition, changes]
+    if: ${{ !cancelled() && contains(needs.acquisition.outputs.retry, '"unit"') && (needs.changes.outputs.release != 'true' && needs.changes.outputs.docs-only != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: cancel the run when a push to a draft pull request started it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: bunx checks-ci draft-hold
+      - id: test
+        run: bun run test:unit
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: artifacts-${{ job.check_run_id }}
+          path: artifacts/
+          if-no-files-found: ignore
+
+  e2e-retry:
+    needs: [acquisition, changes]
+    if: ${{ !cancelled() && contains(needs.acquisition.outputs.retry, '"e2e"') && (needs.changes.outputs.release != 'true' && needs.changes.outputs.docs-only != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: cancel the run when a push to a draft pull request started it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: bunx checks-ci draft-hold
+      - if: runner.environment == 'github-hosted'
+        name: cache the gitleaks the kit pins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/avi2dg-checks/gitleaks
+          key: gitleaks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/delivery/gitleaks.ts') }}
+      - run: bunx checks-ci gitleaks
+      - id: test
+        run: bun run test:e2e
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: artifacts-${{ job.check_run_id }}
+          path: artifacts/
+          if-no-files-found: ignore
+
   checks:
-    needs: [changes, static, unit, e2e]
+    needs: [changes, static, unit, e2e, acquisition, unit-retry, e2e-retry]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -158,6 +247,7 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
           SKIPS: ${{ needs.changes.outputs.release == 'true' && 'static unit e2e' || needs.changes.outputs.docs-only == 'true' && 'unit e2e' || '' }}
+          RETRIES: unit e2e
         run: bunx checks-ci require-success
       # GitHub keeps a dispatched run's checks off the pull request, so the release pull request reads these statuses.
       - if: always() && github.event_name == 'workflow_dispatch'

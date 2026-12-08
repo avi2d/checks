@@ -49,7 +49,7 @@ test.each([false, true])("default tier shards survive a write and reread instead
     jobs: {
       unit: { strategy: { "fail-fast": false, matrix: { shard: [1, 2] } } },
       e2e: { strategy: { "fail-fast": false, matrix: { shard: [1, 2] } } },
-      checks: { needs: ["changes", "static", "unit", "e2e"] },
+      checks: { needs: ["changes", "static", "unit", "e2e", "acquisition", "unit-retry", "e2e-retry"] },
     },
   });
   const reread = await ran($`bun ${SCRIPT}`.cwd(repo.dir).env(env));

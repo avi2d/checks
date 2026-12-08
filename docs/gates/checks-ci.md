@@ -14,7 +14,8 @@ Each command runs one step and reads its inputs from the environment the step se
 | --- | --- | --- |
 | `changes` | writes `docs-only` and `tests-only` to `GITHUB_OUTPUT`, plus `browser` when `PLAN_BROWSER` is true | `BASE_SHA`, `PLAN_BROWSER` |
 | `draft-hold` | cancels its own run when a push to a draft pull request started it, and fails the job when the job outlives the cancel | `DRAFT`, `GH_TOKEN`, `WAIT_SECONDS` |
-| `require-success` | fails unless every job the gate needs passed, or skipped where `SKIPS` allows | `RESULTS`, `SKIPS` |
+| `acquisition` | reads the jobs of the run attempt and writes to `GITHUB_OUTPUT` as `retry` the test jobs `JOBS` names that GitHub cancelled before a hosted runner took them, and as `<job>-shards` the shards of a sharded one | `JOBS`, `GH_TOKEN`, `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` |
+| `require-success` | fails unless every job the gate needs passed, skipped where `SKIPS` allows, or is a job `RETRIES` names whose retry passed | `RESULTS`, `SKIPS`, `RETRIES` |
 | `commit-status` | posts a job's result as a commit status. `ci.yml` uses it on a dispatched run, `pr-title.yml` uses it on pull request opens, reopens, pushes, and title edits to post the commitlint status, and `pr-text.yml` uses it on eligible events with writable tokens, as [checks-pr-text](checks-pr-text.md#when-it-runs) describes | `JOB_STATUS`, `CONTEXT`, `HEAD_SHA`, `PULL_REQUEST`, `DESCRIPTION`, `ATTEMPTS`, `GH_TOKEN` |
 | `held-runs` | deletes the pull request runs GitHub holds for approval on a branch's tip | `BRANCH`, `GH_TOKEN` |
 | `playwright` | installs the browsers `BROWSERS` names with `install`, or their system packages with `install-deps` | `BROWSERS` |
@@ -44,6 +45,11 @@ The command compares the loaded settings at the merge base and the head.
 When either config cannot load or another setting changes, the config makes the change full.
 
 `test` refuses a malformed `TEST_SHARD` or one set without `TEST_TIER`.
+
+`acquisition` names a job only when GitHub cancelled it with no runner, no steps and the annotation `The job was not acquired by Runner of type hosted even after multiple attempts`.
+It also names a job that skipped because a job it waits for was named.
+It names no job that failed, ran a step, or was cancelled after a runner took it.
+`JOBS` holds one word per test job: the name, then `/<count>` for a sharded job, then `:<job>,<job>` for the test jobs it waits for.
 
 `mutation shard` retries a lost Bun inspector result only when [the mutation workflow's retry rule](checks-mutation.md#running-it-in-ci) allows it.
 
