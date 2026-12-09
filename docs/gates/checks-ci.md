@@ -47,7 +47,7 @@ When either config cannot load or another setting changes, the config makes the 
 `test` refuses a malformed `TEST_SHARD` or one set without `TEST_TIER`.
 
 `acquisition` names a job only when GitHub cancelled it with no runner, no steps and the annotation `The job was not acquired by Runner of type hosted even after multiple attempts`.
-It also names a job that skipped because a job it waits for was named, when each other test job it waits for passed.
+It also names a job that skipped because a job it waits for was named, when each other test job it waits for passed or was named too.
 It names no job that failed, ran a step, or was cancelled after a runner took it.
 `JOBS` holds one word per test job: the name, then `/<count>` for a sharded job, then `:<job>,<job>` for the test jobs it waits for.
 

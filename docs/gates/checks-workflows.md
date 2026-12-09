@@ -442,7 +442,7 @@ Then the job has no runner, no steps, and the annotation `The job was not acquir
 The `acquisition` job finds such a test job with [`checks-ci acquisition`](checks-ci.md).
 Then its `<job>-retry` job runs it once more in the same run, on the same commit and runner labels.
 A job that skipped because a job it waits for lost its runner runs again too, after that job's retry passes.
-It runs again only when each other job it waits for passed.
+It runs again only when each other job it waits for passed, or ran again and passed.
 A sharded job runs again only the shards that lost their runner.
 The `checks` job counts a passing retry in place of the job it repeats.
 A ruleset that requires a test job by name stays blocked when that job loses its runner.
